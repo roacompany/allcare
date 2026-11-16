@@ -122,6 +122,29 @@ final class TimerRulesTests: XCTestCase {
         XCTAssertTrue(TimerRules.belongs(running(.sleep, minutes: 40), type: .sleep, babyId: "baby-b"), "주인 없는 옛 타이머 = 지금 아기 것")
     }
 
+    // MARK: - 기록 창 시간 칸 — 보이는 시작 = 저장되는 시작
+
+    /// 탭을 옮겼다 돌아오거나 배너로 창을 다시 열면 입력 칸이 비워져 「시작」이 지금이 된다 — 저장은 타이머 시작으로 되는데.
+    func test_formStart_showsWhenTheTimerStarted() {
+        let sleeping = running(.sleep, minutes: 40, owner: mine)
+        XCTAssertEqual(TimerRules.formStart(manual: now, isAdjusted: false, running: sleeping, type: .sleep, babyId: "baby-a"),
+                       sleeping.startedAt)
+    }
+
+    func test_formStart_keepsWhatThePersonTypedOrOtherRecords() {
+        let sleeping = running(.sleep, minutes: 40, owner: mine)
+        let typed = now.addingTimeInterval(-15 * 60)
+        XCTAssertEqual(TimerRules.formStart(manual: typed, isAdjusted: true, running: sleeping, type: .sleep, babyId: "baby-a"),
+                       typed, "사람이 고친 시각이 이긴다")
+        XCTAssertEqual(TimerRules.formStart(manual: now, isAdjusted: false, running: sleeping, type: .diaperWet, babyId: "baby-a"),
+                       now, "다른 기록 창은 잠 시작을 쓰지 않는다")
+        XCTAssertEqual(TimerRules.formStart(manual: now, isAdjusted: false, running: sleeping, type: .sleep, babyId: "baby-b"),
+                       now, "쌍둥이 다른 아기 창")
+        XCTAssertEqual(TimerRules.formStart(manual: now, isAdjusted: false, running: nil, type: .sleep, babyId: "baby-a"), now)
+        XCTAssertEqual(TimerRules.formStart(manual: now, isAdjusted: false, running: sleeping, type: nil, babyId: "baby-a"),
+                       now, "기록 종류를 모르는 창(기저귀)")
+    }
+
     // MARK: - 앱 밖(시리)과 맞추기 — 기억하는 곳이 정본
 
     func test_sync_adoptsTimerSiriStartedWhileAppWasAway() {

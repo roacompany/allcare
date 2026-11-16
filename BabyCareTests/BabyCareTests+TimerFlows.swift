@@ -134,6 +134,21 @@ final class TimerFlowTests: XCTestCase {
         XCTAssertFalse(vm.isTimerRunning)
     }
 
+    /// 탭을 옮겼다 오거나 배너로 다시 열면 입력 칸이 비워진다 — 그래도 보이는 시작은 타이머 시작이고,
+    /// 끝 시각을 넣으면 그 시작에서 잰다(전엔 창을 연 시각이 시작이 돼 「0분 잤다」로 저장될 수 있었다).
+    func test_recordForm_addingAnEndTimeMeasuresFromTheTimersStart() {
+        let vm = vmWithTimer(.sleep, minutesAgo: 30, owner: mine, mock: MockActivityFirestore())
+        vm.resetForm()
+        XCTAssertEqual(vm.formStartTime(for: .sleep, babyId: "baby-a").timeIntervalSinceNow, -30 * 60, accuracy: 3)
+
+        vm.pinFormStart(for: .sleep, babyId: "baby-a")   // 시간 칸에서 「종료 시간」을 켠다
+        vm.manualEndTime = Date()
+        vm.isTimeAdjusted = true
+        let draft = vm.makeDraft(type: .sleep, babyId: "baby-a")
+        XCTAssertEqual(draft.duration ?? 0, 30 * 60, accuracy: 3)
+        XCTAssertEqual(draft.startTime.timeIntervalSinceNow, -30 * 60, accuracy: 3)
+    }
+
     // MARK: - 로그아웃 · 시리와 맞추기
 
     func test_signOut_endsTheTimerWithoutSavingIt() {

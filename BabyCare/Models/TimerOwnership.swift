@@ -73,6 +73,14 @@ enum TimerRules {
         return owner.babyId == babyId
     }
 
+    /// 기록 창 시간 칸이 보여 줄 「시작」 — 이 창 기록의 타이머가 돌고 사람이 시각을 안 고쳤으면 **타이머가 켜진 때**.
+    /// 탭을 옮겼다 오거나 배너로 창을 다시 열면 입력 칸이 비워져 「지금」이 되는데, 저장은 타이머 시작으로 된다 — 보이는 것과 같게.
+    nonisolated static func formStart(manual: Date, isAdjusted: Bool, running: RunningTimer?,
+                                      type: Activity.ActivityType?, babyId: String?) -> Date {
+        guard !isAdjusted, let type, let running, belongs(running, type: type, babyId: babyId) else { return manual }
+        return running.startedAt
+    }
+
     /// 창 밖에서(배너 ■ · 「저장하고 시작」) 멈출 때 만들어질 기록 — **타이머 값만** 담는다.
     /// 열려 있는 창의 입력(메모·방향·수동 시각)은 그 창의 기록 것이라 섞지 않는다.
     /// 모양은 기록 창의 타이머 저장(`ActivityViewModel.makeDraft`)과 같다: 시작 · 걸린 시간 · 수면만 끝 시각.

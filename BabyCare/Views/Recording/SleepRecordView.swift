@@ -23,7 +23,7 @@ struct SleepRecordView: View {
                 // Header 제거 — 내비 제목 + 수면 탭이 이미 같은 정보 (3중 제목 해소, 2026-08-20 재작업)
 
                 // ── Time adjustment ───────────────────────────────────────
-                TimeAdjustmentSection(accentColor: accentColor, showEndTime: true)
+                TimeAdjustmentSection(accentColor: accentColor, showEndTime: true, recordType: .sleep)
 
                 // ── Timer ──────────────────────────────────────────────────
                 TimerView(type: .sleep, accentColor: accentColor)

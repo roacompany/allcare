@@ -46,7 +46,7 @@ struct UnifiedRecordSheet: View {
             ScrollView {
                 VStack(spacing: 20) {
                     // header 제거 — 내비 제목이 이미 '아기 · 타입'(3중 제목 해소, 2026-08-20 재작업)
-                    TimeAdjustmentSection(accentColor: accent, showEndTime: showEndTime)
+                    TimeAdjustmentSection(accentColor: accent, showEndTime: showEndTime, recordType: type)
                     typeBody(vm: vm)
                     NoteField(note: $vm.note, accentColor: accent)
                         .padding(.horizontal)

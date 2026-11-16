@@ -4,10 +4,24 @@ import SwiftUI
 /// 탭하면 확장되어 시작/종료 시간을 자유롭게 조정 가능.
 struct TimeAdjustmentSection: View {
     @Environment(ActivityViewModel.self) private var activityVM
+    @Environment(BabyViewModel.self) private var babyVM
 
     var accentColor: Color = .pink
     /// 종료 시간 입력을 표시할지 여부 (수유/수면처럼 duration이 있는 활동)
     var showEndTime: Bool = false
+    /// 이 창이 쓰는 기록 — 도는 타이머가 이 기록(지금 아기) 것이면 「시작」을 타이머가 켜진 때로 보여 준다.
+    /// 🩸 2026-11-16: 탭을 옮겼다 오거나 배너로 다시 열면 「시작」이 창을 연 시각으로 보였다(저장은 타이머 시작).
+    var recordType: Activity.ActivityType?
+
+    /// 보이는 시작 = 저장될 시작.
+    private var shownStart: Date {
+        activityVM.formStartTime(for: recordType, babyId: babyVM.selectedBaby?.id)
+    }
+
+    /// 끝 시각을 넣기 전에 — 보이던 시작을 입력 칸에 옮겨 둔다(고친 뒤 저장이 보이던 시작에서 출발하게).
+    private func pinStart() {
+        activityVM.pinFormStart(for: recordType, babyId: babyVM.selectedBaby?.id)
+    }
 
     @State private var isExpanded = false
 
@@ -45,7 +59,7 @@ struct TimeAdjustmentSection: View {
                             Text("시작")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                            Text(formatTime(vm.manualStartTime))
+                            Text(formatTime(shownStart))
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(vm.isTimeAdjusted ? accentColor : .primary)
                         }
@@ -59,8 +73,8 @@ struct TimeAdjustmentSection: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(accentColor)
 
-                                if endTime > vm.manualStartTime {
-                                    let dur = endTime.timeIntervalSince(vm.manualStartTime)
+                                if endTime > shownStart {
+                                    let dur = endTime.timeIntervalSince(shownStart)
                                     Text("(\(dur.shortDuration))")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
@@ -102,7 +116,7 @@ struct TimeAdjustmentSection: View {
                     DatePicker(
                         "시작 시간",
                         selection: Binding(
-                            get: { vm.manualStartTime },
+                            get: { shownStart },
                             set: { newValue in
                                 // 미래 시점 차단 (DatePicker range는 표시 제한, set 시점에 실시간 클램프)
                                 vm.manualStartTime = min(newValue, Date())
@@ -126,6 +140,7 @@ struct TimeAdjustmentSection: View {
                                 get: { vm.manualEndTime != nil },
                                 set: {
                                     if $0 {
+                                        pinStart()
                                         // 시작 시간 이후인 현재 시각을 기본값으로 설정
                                         let now = Date()
                                         vm.manualEndTime = now > vm.manualStartTime ? now : vm.manualStartTime.addingTimeInterval(60)
@@ -145,13 +160,14 @@ struct TimeAdjustmentSection: View {
                                 selection: Binding(
                                     get: { vm.manualEndTime ?? Date() },
                                     set: { newValue in
+                                        pinStart()
                                         // 미래 시점 차단 + 시작 시간 이전 차단
                                         let clamped = min(max(newValue, vm.manualStartTime), Date())
                                         vm.manualEndTime = clamped
                                         vm.isTimeAdjusted = true
                                     }
                                 ),
-                                in: vm.manualStartTime...Date(),
+                                in: shownStart...Date(),
                                 displayedComponents: [.date, .hourAndMinute]
                             )
                             .datePickerStyle(.compact)
@@ -223,6 +239,7 @@ struct TimeAdjustmentSection: View {
                     activityVM.manualEndTime = min(date, Date())
                 }
             case .end:
+                pinStart()
                 activityVM.manualEndTime = min(max(date, activityVM.manualStartTime), Date())
                 activityVM.isTimeAdjusted = true
             }

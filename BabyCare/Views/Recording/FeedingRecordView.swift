@@ -34,7 +34,8 @@ struct FeedingRecordView: View {
                 // typeHeader 제거 — 내비 제목 + 선택된 칩이 이미 같은 정보(3중 제목 해소, 2026-08-20 재작업)
                 TimeAdjustmentSection(
                     accentColor: accentColor,
-                    showEndTime: type.needsTimer
+                    showEndTime: type.needsTimer,
+                    recordType: type
                 )
                 timerSection
                 breastSideSection

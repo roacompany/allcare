@@ -100,7 +100,8 @@ struct HealthRecordView: View {
                 // ── Time adjustment ───────────────────────────────────────
                 TimeAdjustmentSection(
                     accentColor: accent,
-                    showEndTime: selectedHealthType == .bath
+                    showEndTime: selectedHealthType == .bath,
+                    recordType: selectedHealthType.activityType
                 )
 
                 // ── Content area ───────────────────────────────────────────

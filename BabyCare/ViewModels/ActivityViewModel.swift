@@ -409,6 +409,18 @@ final class ActivityViewModel: OptimisticReplaceable {
         timerManager.syncWithStore()
     }
 
+    /// 기록 창 시간 칸의 「시작」 — 이 창 기록의 타이머가 돌고 시각을 안 고쳤으면 타이머가 켜진 때(`TimerRules.formStart`).
+    func formStartTime(for type: Activity.ActivityType?, babyId: String?) -> Date {
+        TimerRules.formStart(manual: manualStartTime, isAdjusted: isTimeAdjusted, running: timerManager.running,
+                             type: type, babyId: babyId)
+    }
+
+    /// 사람이 끝 시각을 넣기 시작할 때 — 보이던 시작(도는 타이머의 시작)을 입력 칸에 옮겨 둔다.
+    /// 고친 뒤엔 저장이 입력 칸 값을 쓰므로, 옮기지 않으면 창을 연 시각이 시작으로 저장된다.
+    func pinFormStart(for type: Activity.ActivityType?, babyId: String?) {
+        manualStartTime = formStartTime(for: type, babyId: babyId)
+    }
+
     private func alignFormTimes(with timer: RunningTimer) {
         manualStartTime = timer.startedAt
         manualEndTime = nil
