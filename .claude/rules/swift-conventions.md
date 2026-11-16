@@ -72,3 +72,10 @@ globs: "**/*.swift"
 - **`chartForegroundStyleScale` 의 표(domain)를 손으로 적지 말 것.** 데이터에 표에 없는 값이 오면 Charts 가 `ConcreteScale+Discrete.swift:96` 에서 nil 을 강제로 풀다 앱을 끈다. 2.8.11 패턴 분석: 표가 수유·수면·기저귀·건강 넷이라 유축 기록이 있으면 종료.
 - domain 은 **그 차트 데이터에 실제로 들어온 값**에서 만들고, 값 → 색은 default 없는 switch 한 곳에 둔다(선례: `PatternReport+Summary.swift` `donutColor`).
 - **재현은 단위 테스트로 된다** — `ImageRenderer(content: 차트뷰).uiImage` 로 실제로 그리면 같은 자리에서 테스트 호스트가 죽는다. 에뮬레이터·시뮬레이터 화면 없이 RED 를 만든다(선례: `testPatternSummaryDonut_rendersEveryRecordableCategory`).
+
+## 타이머 — 저장되거나, 사람이 버리기를 고를 때만 끝난다 (2026-11-16)
+
+- 도는 타이머를 끝낼지는 `TimerRules`(`Models/TimerOwnership.swift`) 한 곳이 정한다. **화면(`Views/` · `App/`)은 `stopTimer` 를 직접 부르지 않는다** — 탭·칸·아기 바꾸기와 창 닫기는 타이머를 끄지 않는다. 막는 시험 = `test_screensNeverStopTheTimerBehindTheUsersBack`(예외는 「정지」 단추가 있는 `TimerView` 하나).
+- 도는 타이머는 주인(데이터 경로 uid · 아기 id)과 모유 방향을 App Group 에 같이 둔다. 값을 더하면 키를 `siri_` 로 시작할 것 — 로그아웃 때 `SiriSharedStore.clearAll` 이 이 접두로 지운다.
+- 「○○ 저장하고 ○○ 시작」은 새 타이머를 **바로** 켜고(`switchRunningTimer`) 돌던 것의 저장은 그 뒤에 따로 기다린다(`savePendingTimer`) — firestore-rules.md 「로컬 상태 전환을 저장 뒤에 두지 말 것」.
+- 🩸 2026-11-16 점검: 띠 ■ · 다른 「시작」 · 탭 옮기기가 타이머를 저장 없이 끝내 부모의 잠·수유 기록이 말없이 사라졌다. 설계 = `docs/superpowers/specs/2026-11-16-timer-never-lost-design.md`.
