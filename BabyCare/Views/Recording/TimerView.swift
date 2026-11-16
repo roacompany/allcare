@@ -112,14 +112,16 @@ struct TimerView: View {
             UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
         } else {
             guard let owner = babyVM.timerOwner(currentUserId: authVM.currentUserId) else { return }
-            let decision = activityVM.requestTimerStart(type: type, owner: owner)
+            // 모유는 창에서 고른 방향을 타이머가 들고 간다(띠 ■ 로 저장해도 그 방향)
+            let side: Activity.BreastSide? = type == .feedingBreast ? activityVM.selectedSide : nil
+            let decision = activityVM.requestTimerStart(type: type, owner: owner, side: side)
             if decision == .start {
                 stoppedDuration = 0
                 isPulsing = true
                 UIImpactFeedbackGenerator(style: .soft).impactOccurred()
             }
             // 다른 기록이 돌면 말없이 덮어쓰지 않고 묻는다(저장하고 시작 · 먼저 끝내기)
-            startPrompt = TimerStartPrompt(decision: decision, newType: type, owner: owner, babies: babyVM.babies)
+            startPrompt = TimerStartPrompt(decision: decision, newType: type, owner: owner, newSide: side, babies: babyVM.babies)
         }
     }
 }

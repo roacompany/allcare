@@ -9,6 +9,9 @@ final class ActivityViewModel: OptimisticReplaceable {
     /// 투약 알림 인라인 제안 대기 (B2) — 투약 기록 저장 직후 생애 1회. ContentView가 alert로 표시.
     var medicationPromptPending = false
 
+    /// 오늘 목록(`todayActivities`)이 어느 아기 것인가 — 창 밖 저장이 다른 아기 기록을 이 목록에 넣지 않게(쌍둥이).
+    var todayBabyId: String?
+
     // Timer state (forwarded to timerManager)
     var isTimerRunning: Bool { timerManager.isTimerRunning }
     var elapsedTime: TimeInterval { timerManager.elapsedTime }
@@ -76,6 +79,7 @@ final class ActivityViewModel: OptimisticReplaceable {
     func reset() {
         // 로그아웃·계정 전환 — 나간 사람의 타이머는 저장할 길이 없다(그 사람 경로). 기억하는 곳은 SiriSharedStore.clearAll 이 비운다.
         if timerManager.isTimerRunning { timerManager.stopTimer() }
+        todayBabyId = nil
         todayActivities = []
         recentWeekActivities = []   // recentFeedingActivities 는 여기서 파생 — 따로 지울 것 없다
         recentTemperatureActivities = []
@@ -168,6 +172,7 @@ final class ActivityViewModel: OptimisticReplaceable {
     // MARK: - Data Loading
 
     func loadTodayActivities(userId: String, babyId: String) async {
+        todayBabyId = babyId
         isLoading = true
         defer { isLoading = false }
 
@@ -328,29 +333,53 @@ final class ActivityViewModel: OptimisticReplaceable {
 
     /// 켜려는 순간 — 판정이 `.start` 일 때만 켠다. 나머지(돌던 것을 저장할지 · 먼저 끝낼지)는 화면이 묻는다(`TimerStartPrompt`).
     /// ⛔ 화면이 타이머를 직접 켜지 않는다 — 돌던 기록을 말없이 덮어쓰던 길(2026-11-16 점검).
+    /// - Parameter side: 모유를 기록 창에서 켤 때 고른 방향(홈 「모유」 단추는 nil — 저장이 「왼쪽」으로 둔다).
     @discardableResult
-    func requestTimerStart(type: Activity.ActivityType, owner: TimerOwner, now: Date = Date()) -> TimerRules.StartDecision {
+    func requestTimerStart(type: Activity.ActivityType, owner: TimerOwner, side: Activity.BreastSide? = nil,
+                           now: Date = Date()) -> TimerRules.StartDecision {
+        timerManager.syncWithStore()   // 앱이 앞에 있는 동안 시리가 켰을 수 있다 — 그 잠을 덮어쓰지 않게
         let decision = TimerRules.startDecision(type: type, owner: owner, running: timerManager.running, now: now)
-        if decision == .start { startTimer(type: type, owner: owner) }
+        if decision == .start { startTimer(type: type, owner: owner, side: side) }
         return decision
     }
 
-    /// 「저장하고 시작」 — 돌던 것을 창 밖 저장으로 끝낸 뒤에만 새것을 켠다(저장이 안 되면 켜지 않는다).
-    @discardableResult
-    func saveRunningTimerThenStart(type: Activity.ActivityType, owner: TimerOwner, currentUserId: String,
-                                   now: Date = Date()) async -> RunningTimerStopOutcome {
-        let outcome = await stopAndSaveRunningTimer(currentUserId: currentUserId, fallbackOwner: owner, now: now)
-        switch outcome {
-        case .saved, .discarded, .nothingRunning:
-            startTimer(type: type, owner: owner)
-        case .needsForm:
-            break
+    /// 「저장하고 시작」 — **기다림 없이** 돌던 것을 멈춰 넘기고 새것을 바로 켠다. 남은 저장은 돌려준다(부르는 쪽이 기다린다).
+    /// 돌던 것이 창에서 더 넣어야 저장되면(분유 양) 아무것도 바꾸지 않는다.
+    /// 🩸 2026-11-16 검토: 저장을 다 기다린 뒤 켜면, 망이 끊긴 때 배지 쓰기(서버 답을 기다림)가 안 끝나 몇 시간 뒤에야 켜지며
+    ///    그사이 켠 다른 타이머를 덮어썼다.
+    func switchRunningTimer(to type: Activity.ActivityType, owner: TimerOwner, side: Activity.BreastSide? = nil,
+                            now: Date = Date()) -> TimerSwitch {
+        switch stopForOutsideSave(fallbackOwner: owner, now: now) {
+        case .needsForm(let running):
+            return .needsForm(running)
+        case .nothingRunning, .discarded:
+            startTimer(type: type, owner: owner, side: side)
+            return .started(pendingSave: nil)
+        case .save(let pending):
+            startTimer(type: type, owner: owner, side: side)
+            return .started(pendingSave: pending)
         }
-        return outcome
     }
 
-    private func startTimer(type: Activity.ActivityType, owner: TimerOwner) {
-        timerManager.startTimer(type: type, owner: owner)
+    /// 바꿔 켠 뒤 남은 저장까지 기다린다(한 번에 쓰는 자리 · 시험).
+    @discardableResult
+    func saveRunningTimerThenStart(type: Activity.ActivityType, owner: TimerOwner, side: Activity.BreastSide? = nil,
+                                   currentUserId: String, now: Date = Date()) async -> RunningTimerStopOutcome {
+        switch switchRunningTimer(to: type, owner: owner, side: side, now: now) {
+        case .needsForm(let running):
+            return .needsForm(running)
+        case .started(pendingSave: nil):
+            return .nothingRunning
+        case .started(pendingSave: let pending?):
+            guard let saved = await savePendingTimer(pending, currentUserId: currentUserId) else {
+                return .needsForm(pending.timer)
+            }
+            return .saved(saved)
+        }
+    }
+
+    private func startTimer(type: Activity.ActivityType, owner: TimerOwner, side: Activity.BreastSide?) {
+        timerManager.startTimer(type: type, owner: owner, side: side)
         // form 상태 초기화 (타이머 측정값 리셋)
         manualStartTime = timerManager.timerStartTime ?? Date()
         manualEndTime = nil
@@ -377,23 +406,98 @@ final class ActivityViewModel: OptimisticReplaceable {
     /// 🩸 2026-11-16 점검: 전엔 홈 「모유」 단추로 켠 것만 저장하고 나머지는 **저장 없이** 껐다.
     func stopAndSaveRunningTimer(currentUserId: String, fallbackOwner: TimerOwner?,
                                  now: Date = Date()) async -> RunningTimerStopOutcome {
+        switch stopForOutsideSave(fallbackOwner: fallbackOwner, now: now) {
+        case .nothingRunning:
+            return .nothingRunning
+        case .needsForm(let running):
+            return .needsForm(running)                 // 분유 양처럼 창에서 넣어야 하는 것 — 타이머는 그대로
+        case .discarded:
+            return .discarded                          // 1초도 안 됐다 — 잰 것이 없다
+        case .save(let pending):
+            guard let saved = await savePendingTimer(pending, currentUserId: currentUserId) else {
+                timerManager.restore(pending.timer)    // 저장이 안 됐으면 타이머를 되살린다(잰 시간을 버리지 않는다)
+                return .needsForm(pending.timer)
+            }
+            return .saved(saved)
+        }
+    }
+
+    /// 멈춘 타이머의 기록을 저장한다. 오늘 목록에는 **그 아기 목록일 때만** 넣는다 —
+    /// 쌍둥이에서 다른 아기의 잠이 지금 아기 홈(오늘의 기록 · 합계 · 「마지막 수면」)에 끼지 않게(2026-11-16 검토).
+    @discardableResult
+    func savePendingTimer(_ pending: PendingTimerSave, currentUserId: String) async -> Activity? {
+        let saved = await commit(draft: pending.draft, userId: pending.owner.dataUserId, currentUserId: currentUserId,
+                                 showInToday: TimerRules.showsInToday(savedBabyId: pending.owner.babyId, todayBabyId: todayBabyId))
+        if saved == nil {
+            logSilent("멈춘 타이머 기록을 저장하지 못했다(판정과 저장이 갈렸다)", logger: AppLogger.firestore)
+        }
+        return saved
+    }
+
+    /// 창 밖에서 멈추는 앞 단계(기다림 없음) — 판정하고, 저장할 것이면 타이머를 **먼저** 멈춰 기록을 넘긴다
+    /// (저장을 기다리는 동안 두 번 눌러 두 번 저장되지 않게).
+    private func stopForOutsideSave(fallbackOwner: TimerOwner?, now: Date) -> OutsideStop {
+        timerManager.syncWithStore()   // 앱이 앞에 있는 동안 시리 「깼어」가 이미 저장했을 수 있다 — 또 저장하지 않게
         guard let running = timerManager.running else { return .nothingRunning }
         guard let owner = running.owner ?? fallbackOwner else { return .needsForm(running) }
         let draft = TimerRules.outsideDraft(for: running, babyId: owner.babyId, now: now)
-
         switch TimerRules.stopDecision(for: draft) {
         case .openForm:
-            return .needsForm(running)                 // 분유 양처럼 창에서 넣어야 하는 것 — 타이머는 그대로
+            return .needsForm(running)
         case .discard:
-            timerManager.stopTimer()                   // 1초도 안 됐다 — 잰 것이 없다
+            timerManager.stopTimer()
             return .discarded
         case .save:
-            timerManager.stopTimer()                   // 먼저 멈춘다 — 저장을 기다리는 동안 두 번 눌러 두 번 저장되지 않게
-            guard let saved = await commit(draft: draft, userId: owner.dataUserId, currentUserId: currentUserId) else {
-                timerManager.restore(running)          // 저장이 안 됐으면 타이머를 되살린다(잰 시간을 버리지 않는다)
-                return .needsForm(running)
+            timerManager.stopTimer()
+            return .save(PendingTimerSave(draft: draft, owner: owner, timer: running))
+        }
+    }
+
+    private enum OutsideStop {
+        case save(PendingTimerSave)
+        case needsForm(RunningTimer)
+        case discarded
+        case nothingRunning
+    }
+
+    /// 그 아기를 지웠다(지우기가 끝난 뒤) — 그 아기의 도는 타이머는 저장할 곳이 없어 끄기만 한다.
+    /// 지운 경로에 쓰면 계정을 지워도 못 지우는 찌꺼기가 된다(2026-11-16 검토). 「모든 기록이 삭제됩니다」에 이것도 든다.
+    func discardRunningTimer(ofBaby babyId: String) {
+        guard timerManager.running?.owner?.babyId == babyId else { return }
+        timerManager.stopTimer()
+    }
+
+    /// 도는 모유 타이머의 방향(이 아기 것일 때) — 창을 다시 열면 반대편 제안 대신 고른 방향을 보여 준다.
+    func runningTimerSide(for type: Activity.ActivityType, babyId: String?) -> Activity.BreastSide? {
+        guard TimerRules.belongs(timerManager.running, type: type, babyId: babyId) else { return nil }
+        return timerManager.running?.side
+    }
+
+    /// 모유 기록 창을 열 때의 방향 — 도는 모유 타이머(이 아기)가 있으면 그 방향, 없으면 지난 수유의 반대편.
+    /// 방향 없이 돌던 타이머(홈 「모유」)면 창이 보여 주는 방향을 타이머에도 적는다(보이는 것 = 저장되는 것).
+    /// 두 창(기록하기 · 빠른 기록)이 같이 쓴다 — 규칙이 두 벌이 되지 않게.
+    func prepareBreastSide(babyId: String?) {
+        if let side = runningTimerSide(for: .feedingBreast, babyId: babyId) {
+            selectedSide = side
+            return
+        }
+        if let lastSide = lastFeeding?.side {
+            switch lastSide {
+            case .left: selectedSide = .right
+            case .right: selectedSide = .left
+            case .both: break
             }
-            return .saved(saved)
+        }
+        if TimerRules.belongs(timerManager.running, type: .feedingBreast, babyId: babyId) {
+            timerManager.updateSide(selectedSide)
+        }
+    }
+
+    /// 기록 창에서 모유 방향을 골랐다 — 그 창의 타이머가 돌면 타이머에도 적는다(띠 ■ 로 저장해도 그 방향으로).
+    func chooseBreastSide(_ side: Activity.BreastSide, babyId: String?) {
+        selectedSide = side
+        if TimerRules.belongs(timerManager.running, type: .feedingBreast, babyId: babyId) {
+            timerManager.updateSide(side)
         }
     }
 

@@ -120,6 +120,24 @@ final class TimerFlowTests: XCTestCase {
         vm.stopTimer()
     }
 
+    /// 🩸 2026-11-16 검토: 돌던 것의 저장(배지 쓰기 = 서버 답을 기다림)을 다 기다린 뒤 켜면, 망이 끊긴 때 몇 시간 뒤에야
+    /// 켜지며 그사이 켠 타이머를 덮어썼다 — 새 타이머는 저장을 기다리지 않고 바로 켜진다.
+    func test_saveAndStart_startsTheNewTimerBeforeTheSaveFinishes() async {
+        let mock = MockActivityFirestore()
+        let vm = vmWithTimer(.bath, minutesAgo: 10, owner: mine, mock: mock)
+
+        guard case .started(pendingSave: let pending?) = vm.switchRunningTimer(to: .sleep, owner: mine) else {
+            return XCTFail("돌던 목욕을 넘기고 바로 켜야 한다")
+        }
+        XCTAssertEqual(vm.activeTimerType, .sleep, "저장을 기다리지 않고 켜졌다")
+        XCTAssertTrue(mock.saveActivityCalls.isEmpty, "저장은 아직")
+
+        await vm.savePendingTimer(pending, currentUserId: "me")
+        XCTAssertEqual(mock.saveActivityCalls.map(\.type), [.bath])
+        XCTAssertEqual(vm.activeTimerType, .sleep, "저장이 끝나도 새 타이머는 그대로")
+        vm.stopTimer()
+    }
+
     // MARK: - 쌍둥이 — 기록 창은 제 아기 타이머만
 
     func test_recordForm_onlyTakesItsOwnBabysTimer() {
@@ -149,6 +167,63 @@ final class TimerFlowTests: XCTestCase {
         XCTAssertEqual(draft.startTime.timeIntervalSinceNow, -30 * 60, accuracy: 3)
     }
 
+    func test_bannerStop_otherBabysRecordStaysOutOfThisBabysToday() async {
+        let mock = MockActivityFirestore()
+        let older = TimerOwner(dataUserId: "owner-1", babyId: "baby-b")
+        let vm = vmWithTimer(.bath, minutesAgo: 10, owner: older, mock: mock)
+        vm.todayBabyId = "baby-a"   // 홈은 지금 동생 것을 보여 준다
+
+        let outcome = await vm.stopAndSaveRunningTimer(currentUserId: "me", fallbackOwner: mine)
+        guard case .saved(let saved) = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(saved.babyId, "baby-b")
+        XCTAssertEqual(mock.saveActivityCalls.count, 1, "형에게는 저장된다")
+        XCTAssertFalse(vm.todayActivities.contains { $0.id == saved.id }, "동생 홈 오늘의 기록·합계에는 안 들어간다")
+    }
+
+    // MARK: - 모유 방향 — 창에서 고른 방향이 띠 ■ 저장까지
+
+    func test_breastTimer_keepsTheSideChosenInTheFormAfterTheFormCloses() {
+        let vm = ActivityViewModel(firestoreService: MockActivityFirestore())
+        vm.selectedSide = .right
+        XCTAssertEqual(vm.requestTimerStart(type: .feedingBreast, owner: mine, side: vm.selectedSide), .start)
+        vm.chooseBreastSide(.left, babyId: "baby-a")   // 먹이는 중에 방향을 바꿨다
+        vm.resetForm()                                 // 창을 닫았다(입력 칸은 비워진다)
+
+        XCTAssertEqual(RunningTimerStore.current()?.side, .left, "앱이 다시 켜져도 남는다")
+        vm.prepareBreastSide(babyId: "baby-a")         // 띠를 눌러 다시 열면
+        XCTAssertEqual(vm.selectedSide, .left, "반대편 제안 대신 고른 방향이 보인다")
+        guard let running = vm.runningTimer else { return XCTFail("타이머가 돌아야 한다") }
+        XCTAssertEqual(TimerRules.outsideDraft(for: running, babyId: "baby-a", now: Date()).side, .left, "■ 로 저장해도 왼쪽 그대로")
+        vm.stopTimer()
+    }
+
+    // MARK: - 아기 지우기
+
+    func test_deletingABaby_endsOnlyThatBabysTimer() {
+        let mock = MockActivityFirestore()
+        let vm = vmWithTimer(.bath, minutesAgo: 10, owner: mine, mock: mock)
+        vm.discardRunningTimer(ofBaby: "baby-b")
+        XCTAssertTrue(vm.isTimerRunning, "다른 아기를 지웠다 — 이 타이머는 그대로")
+        vm.discardRunningTimer(ofBaby: "baby-a")
+        XCTAssertFalse(vm.isTimerRunning)
+        XCTAssertNil(RunningTimerStore.current())
+        XCTAssertTrue(mock.saveActivityCalls.isEmpty, "지운 아기 경로에 쓰지 않는다(계정을 지워도 못 지우는 찌꺼기)")
+    }
+
+    // MARK: - 기록 창 저장 — 저장 안 되는 값이면 타이머를 멈추지 않는다
+
+    func test_formSave_invalidAmount_keepsTheTimerRunning() {
+        let vm = vmWithTimer(.feedingBottle, minutesAgo: 8, owner: mine, mock: MockActivityFirestore())
+        vm.amount = "600"
+        _ = vm.makeDraft(type: .feedingBottle, babyId: "baby-a")
+        XCTAssertTrue(vm.isTimerRunning, "「수유량을 올바르게」 뒤에도 타이머는 그대로 — 양을 고쳐 다시 저장")
+
+        vm.amount = "150"
+        let draft = vm.makeDraft(type: .feedingBottle, babyId: "baby-a")
+        XCTAssertFalse(vm.isTimerRunning)
+        XCTAssertEqual(draft.duration ?? 0, 8 * 60, accuracy: 3)
+    }
+
     // MARK: - 로그아웃 · 시리와 맞추기
 
     func test_signOut_endsTheTimerWithoutSavingIt() {
@@ -170,12 +245,31 @@ final class TimerFlowTests: XCTestCase {
     }
 
     func test_foreground_dropsTheSleepSiriAlreadySaved() {
-        let mock = MockActivityFirestore()
-        let vm = vmWithTimer(.sleep, minutesAgo: 50, owner: mine, mock: mock)
+        let vm = vmWithTimer(.sleep, minutesAgo: 50, owner: mine, mock: MockActivityFirestore())
         RunningTimerStore.clear()   // 「깼어」가 저장하고 지웠다
         vm.syncRunningTimerFromStore()
-        XCTAssertFalse(vm.isTimerRunning)
-        XCTAssertTrue(mock.saveActivityCalls.isEmpty, "시리가 이미 저장했다 — 또 저장하면 잠이 두 번 들어간다")
+        XCTAssertFalse(vm.isTimerRunning, "띠가 사라져야 한다")
+    }
+
+    /// 앱이 앞에 떠 있는 채로 「깼어」가 돌면(단축어 자동화 등) 화면이 다시 활성화되지 않을 수 있다 — ■ 가 또 저장하면 잠이 둘.
+    func test_bannerStop_afterSiriSavedWhileAppStayedOpen_doesNotSaveAgain() async {
+        let mock = MockActivityFirestore()
+        let vm = vmWithTimer(.sleep, minutesAgo: 50, owner: mine, mock: mock)
+        RunningTimerStore.clear()
+        let outcome = await vm.stopAndSaveRunningTimer(currentUserId: "me", fallbackOwner: mine)
+        XCTAssertEqual(outcome, .nothingRunning)
+        XCTAssertTrue(mock.saveActivityCalls.isEmpty, "시리가 이미 저장한 잠을 또 저장하지 않는다")
+    }
+
+    func test_start_afterSiriStartedSleepWhileAppStayedOpen_asksInsteadOfOverwriting() {
+        let vm = ActivityViewModel(firestoreService: MockActivityFirestore())
+        RunningTimerStore.start(type: .sleep, at: Date().addingTimeInterval(-300), owner: mine)   // 「잠들었어」
+        guard case .saveRunningFirst(let running) = vm.requestTimerStart(type: .feedingBreast, owner: mine) else {
+            return XCTFail("시리가 켠 잠을 묻지 않고 덮어쓰려 했다")
+        }
+        XCTAssertEqual(running.type, .sleep)
+        XCTAssertEqual(RunningTimerStore.current()?.type, .sleep)
+        vm.stopTimer()
     }
 
     func test_siriWake_savesToTheBabyWhoFellAsleep() {

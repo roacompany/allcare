@@ -60,6 +60,7 @@ struct RecordingView: View {
             || !activityVM.note.isEmpty
             || !activityVM.foodAmount.isEmpty
             || !activityVM.medicationDosage.isEmpty
+            || activityVM.isTimeAdjusted   // 「정지」로 잰 시간 · 고친 시각 — 닫으면 버려진다(2026-11-16 검토)
     }
 
     // MARK: - Save success handler
@@ -345,6 +346,8 @@ struct RecordingView: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
+        // 「정지」로 잰 시간이나 고친 시각이 있으면 쓸어 내려도 닫히지 않는다 — 「닫기」가 물어본다(잰 시간을 말없이 버리지 않게)
+        .interactiveDismissDisabled(activityVM.isTimeAdjusted)
         .onAppear {
             AnalyticsService.shared.trackScreen(AnalyticsScreens.recording)
             if let initialCategory {

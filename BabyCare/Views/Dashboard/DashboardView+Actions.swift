@@ -77,6 +77,7 @@ extension DashboardView {
         if RecordEntryRule.mode(for: type) == .timer {
             // 모유: 타이머 즉시 시작 → '수유 중' 배너, ■ 를 누르면 시간과 함께 저장(타이머가 주인을 들고 있다)
             guard let owner = babyVM.timerOwner(currentUserId: currentUserId) else { return }
+            activityVM.currentBabyName = baby.name   // 잠금화면 실시간 표시 이름 — 아기를 바꾼 뒤에도 지금 아기로
             let decision = activityVM.requestTimerStart(type: type, owner: owner)
             if decision == .start {
                 AnalyticsService.shared.trackEvent(AnalyticsEvents.dashboardQuickRecord, parameters: [AnalyticsParams.category: type.rawValue])

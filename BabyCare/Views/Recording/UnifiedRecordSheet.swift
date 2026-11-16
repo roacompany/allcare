@@ -18,6 +18,8 @@ struct UnifiedRecordSheet: View {
     var onSaved: ((Activity) -> Void)? = nil
 
     @State private var saveFlow = RecordSaveFlow<Activity>()
+    /// 「정지」로 잰 시간·고친 시각이 있는데 닫으려 한다 — 버릴지 묻는 중.
+    @State private var showDiscardConfirm = false
 
     /// 유축 허브 모드 (A안, 2026-08-20 PO 승인) — [유축(생산) | 먹이기(섭취=모유(병))] 한 공간.
     private enum PumpHubMode { case pump, feed }
@@ -61,8 +63,16 @@ struct UnifiedRecordSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("닫기") { activityVM.resetForm(); dismiss() }
-                        .foregroundStyle(.secondary)
+                    Button("닫기") {
+                        // 「정지」로 잰 시간·고친 시각은 닫으면 버려진다 — 묻고 닫는다(기록하기와 같은 창 · 2026-11-16 검토)
+                        if activityVM.isTimeAdjusted {
+                            showDiscardConfirm = true
+                        } else {
+                            activityVM.resetForm()
+                            dismiss()
+                        }
+                    }
+                    .foregroundStyle(.secondary)
                 }
             }
             .onAppear { onAppear() }
@@ -78,6 +88,16 @@ struct UnifiedRecordSheet: View {
         .presentationDetents([.large])   // 전체 높이로 표시 — 반높이(.medium)면 폼이 잘려 "레이어 안 올라옴"
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
+        .interactiveDismissDisabled(activityVM.isTimeAdjusted)   // 쓸어 내려도 잰 시간을 말없이 버리지 않게
+        .confirmationDialog("저장하지 않고 닫을까요?", isPresented: $showDiscardConfirm, titleVisibility: .visible) {
+            Button("닫기", role: .destructive) {
+                activityVM.resetForm()
+                dismiss()
+            }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("입력한 내용이 저장되지 않습니다.")
+        }
     }
 
     /// 타일 라벨 — 유축(breastMilk 병)은 '유축', 분유는 '분유', 그 외 type.displayName. (RecordTile 단일 소스)
@@ -148,7 +168,7 @@ struct UnifiedRecordSheet: View {
             HStack(spacing: 12) {
                 ForEach(Activity.BreastSide.allCases, id: \.self) { side in
                     SideButton(side: side, isSelected: activityVM.selectedSide == side, color: accent) {
-                        activityVM.selectedSide = side
+                        activityVM.chooseBreastSide(side, babyId: babyVM.selectedBaby?.id)
                     }
                 }
             }
@@ -425,12 +445,8 @@ struct UnifiedRecordSheet: View {
         AnalyticsService.shared.trackScreen(AnalyticsScreens.recording)
         activityVM.currentBabyName = babyVM.selectedBaby?.name ?? "아기"
 
-        if type == .feedingBreast, let lastSide = activityVM.lastFeeding?.side {
-            switch lastSide {
-            case .left: activityVM.selectedSide = .right
-            case .right: activityVM.selectedSide = .left
-            case .both: break
-            }
+        if type == .feedingBreast {
+            activityVM.prepareBreastSide(babyId: babyVM.selectedBaby?.id)   // 도는 모유의 방향, 없으면 반대편 제안
         } else if type == .feedingPumping {
             activityVM.selectedSide = .both
         }

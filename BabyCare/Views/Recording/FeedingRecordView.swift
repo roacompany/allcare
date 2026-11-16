@@ -54,15 +54,9 @@ struct FeedingRecordView: View {
         }
         .onAppear {
             AnalyticsService.shared.trackScreen(AnalyticsScreens.feedRecording)
-            // 모유수유: 이전 기록의 반대편 자동 제안
+            // 모유수유: 도는 모유 타이머의 방향, 없으면 이전 기록의 반대편 자동 제안
             if type == .feedingBreast {
-                if let lastSide = activityVM.lastFeeding?.side {
-                    switch lastSide {
-                    case .left:  activityVM.selectedSide = .right
-                    case .right: activityVM.selectedSide = .left
-                    case .both:  break
-                    }
-                }
+                activityVM.prepareBreastSide(babyId: babyVM.selectedBaby?.id)
             } else if type == .feedingPumping {
                 activityVM.selectedSide = .both   // 유축 기본 방향
             }
@@ -125,7 +119,7 @@ struct FeedingRecordView: View {
                             isSelected: activityVM.selectedSide == side,
                             color: accentColor
                         ) {
-                            activityVM.selectedSide = side
+                            activityVM.chooseBreastSide(side, babyId: babyVM.selectedBaby?.id)
                         }
                     }
                 }

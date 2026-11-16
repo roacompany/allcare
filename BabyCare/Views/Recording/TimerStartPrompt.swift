@@ -18,11 +18,14 @@ struct TimerStartPrompt: Identifiable, Equatable {
     let running: RunningTimer
     let newType: Activity.ActivityType
     let owner: TimerOwner
+    /// 새로 켜는 모유의 방향(기록 창에서 고른 것) — 홈 「모유」 단추는 nil.
+    let newSide: Activity.BreastSide?
     /// 돌던 타이머가 **다른 아기** 것일 때만 그 아기 이름(쌍둥이) — 같은 아기면 nil.
     let runningBabyName: String?
 
     /// 판정이 물어야 하는 것일 때만 만든다(`.start` · `.alreadyRunning` 은 묻지 않는다).
-    init?(decision: TimerRules.StartDecision, newType: Activity.ActivityType, owner: TimerOwner, babies: [Baby]) {
+    init?(decision: TimerRules.StartDecision, newType: Activity.ActivityType, owner: TimerOwner,
+          newSide: Activity.BreastSide? = nil, babies: [Baby]) {
         let running: RunningTimer
         switch decision {
         case .start, .alreadyRunning:
@@ -37,6 +40,7 @@ struct TimerStartPrompt: Identifiable, Equatable {
         self.running = running
         self.newType = newType
         self.owner = owner
+        self.newSide = newSide
         if let runningBaby = running.owner?.babyId, runningBaby != owner.babyId {
             runningBabyName = babies.first { $0.id == runningBaby }?.name
         } else {
@@ -121,14 +125,19 @@ private struct TimerStartPromptModifier: ViewModifier {
         )
     }
 
+    /// 새 타이머는 **바로** 켠다 — 돌던 것의 저장은 그 뒤에 기다린다.
+    /// (🩸 2026-11-16 검토: 저장을 다 기다린 뒤 켜면 망이 끊긴 때 몇 시간 뒤에야 켜지며 그사이 켠 타이머를 덮어썼다)
     private func saveRunningThenStart(_ asked: TimerStartPrompt) {
         guard let currentUserId = authVM.currentUserId else { return }
-        Task {
-            await activityVM.saveRunningTimerThenStart(type: asked.newType, owner: asked.owner, currentUserId: currentUserId)
-            // 켜졌는지는 결과 대신 지금 상태로 본다 — 돌던 것이 창이 필요해 못 끝냈으면 새것도 안 켜졌다.
-            guard activityVM.isTimerRunning(asked.newType, babyId: asked.owner.babyId) else { return }
+        switch activityVM.switchRunningTimer(to: asked.newType, owner: asked.owner, side: asked.newSide) {
+        case .needsForm:
+            return   // 물은 뒤에 사정이 바뀌었다(드묾) — 아무것도 바꾸지 않았다
+        case .started(let pending):
             UIImpactFeedbackGenerator(style: .soft).impactOccurred()
             onStarted()
+            if let pending {
+                Task { await activityVM.savePendingTimer(pending, currentUserId: currentUserId) }
+            }
         }
     }
 }

@@ -35,28 +35,20 @@ extension ActivityViewModel {
     /// 타이머가 이 타입이면 stopTimer()로 duration 확정(부수효과), 수동 시간조정을 타이머보다 우선 반영.
     /// (현행 applyTimerDuration / applyManualTimeAdjustment 로직 이관)
     func makeDraft(type: Activity.ActivityType, babyId: String) -> ActivityDraft {
-        var d = ActivityDraft(babyId: babyId, type: type)
         // 같은 종류라도 다른 아기의 타이머는 가져가지 않는다(쌍둥이) — 판정은 TimerRules.belongs 하나.
-        let timerBelongsToMe = TimerRules.belongs(timerManager.running, type: type, babyId: babyId)
-        let wasManuallyAdjusted = isTimeAdjusted   // stopTimer 전 캡처(stopTimer가 isTimeAdjusted를 덮어씀)
-
-        if timerBelongsToMe {
-            let duration = stopTimer()
-            d.duration = duration
-            d.startTime = Date().addingTimeInterval(-duration)
-            if type == .sleep { d.endTime = Date() }   // 원본: sleep만 includeEndTime:true
-        }
-
-        if wasManuallyAdjusted {                        // 수동 조정이 타이머보다 우선
-            d.startTime = manualStartTime
-            d.wasManuallyAdjusted = true
-            if let end = manualEndTime {
-                d.endTime = end
-                d.duration = end.timeIntervalSince(manualStartTime)
-            }
-        } else if !timerBelongsToMe {
-            d.startTime = isTimeAdjusted ? manualStartTime : Date()
-        }
+        let running = timerManager.running
+        let timerBelongsToMe = TimerRules.belongs(running, type: type, babyId: babyId)
+        let now = Date()
+        // 시각 = 타이머 값 + 사람이 고친 값(TimerRules.formTimes — 수동이 이긴다 · 시작만 고쳤으면 고친 시작부터 잰다)
+        let times = TimerRules.formTimes(
+            timerDuration: timerBelongsToMe ? running.map { max(0, now.timeIntervalSince($0.startedAt)) } : nil,
+            manualStart: manualStartTime, manualEnd: manualEndTime,
+            wasManuallyAdjusted: isTimeAdjusted, isSleep: type == .sleep, now: now
+        )
+        var d = ActivityDraft(babyId: babyId, type: type, startTime: times.start)
+        d.endTime = times.end
+        d.duration = times.duration
+        d.wasManuallyAdjusted = isTimeAdjusted
 
         d.side = selectedSide
         d.amountText = amount
@@ -74,12 +66,19 @@ extension ActivityViewModel {
         d.stoolConsistency = stoolConsistency
         d.hasRash = hasRash
         d.note = note
+
+        // 저장될 기록일 때만 타이머를 멈춘다 — 검증에 걸리면(분유 600ml · 24시간 넘은 잠) 타이머는 그대로 두고 고치게 한다.
+        // (🩸 2026-11-16 검토: 먼저 멈추고 검증해, 「오류」 뒤엔 타이머가 이미 꺼져 있었다)
+        if timerBelongsToMe, case .success = ActivityDraftBuilder.build(d) {
+            stopTimer()
+        }
         return d
     }
 
     /// 단일 저장 진입. draft 검증 → 성공 시 persist. 저장된 activity 반환(실패 시 nil + errorMessage).
+    /// - Parameter showInToday: 오늘 목록에 넣을지 — 창 밖 저장이 다른 아기(쌍둥이) 기록일 때만 false.
     @discardableResult
-    func commit(draft: ActivityDraft, userId: String, currentUserId: String) async -> Activity? {
+    func commit(draft: ActivityDraft, userId: String, currentUserId: String, showInToday: Bool = true) async -> Activity? {
         errorMessage = nil
         switch ActivityDraftBuilder.build(draft) {
         case .failure(let err):
@@ -87,7 +86,7 @@ extension ActivityViewModel {
             return nil
         case .success(var activity):
             activity.createdBy = currentUserId
-            let ok = await persist(activity, userId: userId, currentUserId: currentUserId)
+            let ok = await persist(activity, userId: userId, currentUserId: currentUserId, showInToday: showInToday)
             return ok ? activity : nil
         }
     }
@@ -95,8 +94,8 @@ extension ActivityViewModel {
     /// 공용 저장 꼬리 — 낙관적 insert → Firestore save → 부수효과, 실패 시 오프라인 큐(전 경로 일관).
     /// 큐잉 = 사용자 관점 저장 성공이므로 true 반환.
     @discardableResult
-    private func persist(_ activity: Activity, userId: String, currentUserId: String) async -> Bool {
-        todayActivities.insert(activity, at: 0)   // 낙관적 업데이트
+    private func persist(_ activity: Activity, userId: String, currentUserId: String, showInToday: Bool = true) async -> Bool {
+        if showInToday { todayActivities.insert(activity, at: 0) }   // 낙관적 업데이트
         do {
             try await firestoreService.saveActivity(activity, userId: userId)
             deriveLatestActivities()

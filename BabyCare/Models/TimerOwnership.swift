@@ -28,6 +28,20 @@ enum RunningTimerStopOutcome: Equatable {
     case nothingRunning
 }
 
+/// 창 밖 저장을 기다리는 기록 — 타이머는 이미 멈췄다.
+struct PendingTimerSave {
+    let draft: ActivityDraft
+    let owner: TimerOwner
+    let timer: RunningTimer
+}
+
+/// 「저장하고 시작」의 앞 단계 결과 — 새 타이머는 기다림 없이 켜졌고, 돌던 것의 저장이 남았을 수 있다.
+enum TimerSwitch {
+    case started(pendingSave: PendingTimerSave?)
+    /// 돌던 것이 창에서 더 넣어야 저장된다(분유 양) — 아무것도 바꾸지 않았다.
+    case needsForm(RunningTimer)
+}
+
 /// 타이머 하나를 두고 내리는 판정 — 부수효과 없음.
 ///
 /// **타이머는 저장되거나, 사람이 버리기를 고를 때만 끝난다.** 탭·칸을 옮기거나, 창을 닫거나, 다른 타이머를 켜거나,
@@ -73,6 +87,37 @@ enum TimerRules {
         return owner.babyId == babyId
     }
 
+    /// 기록 창 저장의 시각 — 타이머 값과 사람이 고친 값을 합친다(`ActivityViewModel.makeDraft`).
+    /// - 타이머만: 시작 = 지금 − 걸린 시간 · 수면만 끝 = 지금(옛 저장과 같은 모양)
+    /// - 사람이 고친 시각이 이긴다. 시작만 고쳤으면 걸린 시간도 고친 시작부터 지금까지로 잰다
+    ///   (🩸 2026-11-16 검토: 22:00 에 켠 잠의 시작을 21:45 로 고치면 21:45~06:00 · 「8시간」으로 저장됐다).
+    nonisolated static func formTimes(timerDuration: TimeInterval?, manualStart: Date, manualEnd: Date?,
+                                      wasManuallyAdjusted: Bool, isSleep: Bool, now: Date)
+        -> (start: Date, end: Date?, duration: TimeInterval?) {
+        var start = now
+        var end: Date?
+        var duration = timerDuration
+        if let timerDuration {
+            start = now.addingTimeInterval(-timerDuration)
+            if isSleep { end = now }
+        }
+        if wasManuallyAdjusted {
+            start = manualStart
+            if let manualEnd {
+                end = manualEnd
+                duration = manualEnd.timeIntervalSince(manualStart)
+            } else if timerDuration != nil {
+                duration = max(0, now.timeIntervalSince(manualStart))
+            }
+        }
+        return (start, end, duration)
+    }
+
+    /// 창 밖 저장 기록을 오늘 목록에 넣을지 — 목록이 그 아기 것일 때만(쌍둥이). 목록을 아직 안 불렀으면 넣는다(다음 불러오기가 바로잡는다).
+    nonisolated static func showsInToday(savedBabyId: String, todayBabyId: String?) -> Bool {
+        todayBabyId.map { $0 == savedBabyId } ?? true
+    }
+
     /// 기록 창 시간 칸이 보여 줄 「시작」 — 이 창 기록의 타이머가 돌고 사람이 시각을 안 고쳤으면 **타이머가 켜진 때**.
     /// 탭을 옮겼다 오거나 배너로 창을 다시 열면 입력 칸이 비워져 「지금」이 되는데, 저장은 타이머 시작으로 된다 — 보이는 것과 같게.
     nonisolated static func formStart(manual: Date, isAdjusted: Bool, running: RunningTimer?,
@@ -88,6 +133,7 @@ enum TimerRules {
         var draft = ActivityDraft(babyId: babyId, type: running.type, startTime: running.startedAt)
         draft.duration = max(0, now.timeIntervalSince(running.startedAt))
         if running.type == .sleep { draft.endTime = now }
+        draft.side = running.side   // 기록 창에서 고른 모유 방향(없으면 저장이 「왼쪽」으로 둔다 — 홈 「모유」 단추)
         return draft
     }
 
