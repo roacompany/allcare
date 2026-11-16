@@ -75,9 +75,14 @@ extension DashboardView {
               let baby = babyVM.selectedBaby else { return }
         let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
         if RecordEntryRule.mode(for: type) == .timer {
-            // 모유: 타이머 즉시 시작 → '수유 중' 배너, 정지 시 시간과 함께 저장
-            activityVM.startTimedRecord(type: type, userId: dataUserId, currentUserId: currentUserId, babyId: baby.id)
-            AnalyticsService.shared.trackEvent(AnalyticsEvents.dashboardQuickRecord, parameters: [AnalyticsParams.category: type.rawValue])
+            // 모유: 타이머 즉시 시작 → '수유 중' 배너, ■ 를 누르면 시간과 함께 저장(타이머가 주인을 들고 있다)
+            guard let owner = babyVM.timerOwner(currentUserId: currentUserId) else { return }
+            let decision = activityVM.requestTimerStart(type: type, owner: owner)
+            if decision == .start {
+                AnalyticsService.shared.trackEvent(AnalyticsEvents.dashboardQuickRecord, parameters: [AnalyticsParams.category: type.rawValue])
+            }
+            // 다른 기록(잠 등)이 돌면 덮어쓰지 않고 묻는다 — 전엔 묻지 않고 덮어써 그 잠이 사라졌다(2026-11-16 점검)
+            timerStartPrompt = TimerStartPrompt(decision: decision, newType: type, owner: owner, babies: babyVM.babies)
             return
         }
         await activityVM.quickSave(userId: dataUserId, currentUserId: currentUserId, babyId: baby.id, type: type)

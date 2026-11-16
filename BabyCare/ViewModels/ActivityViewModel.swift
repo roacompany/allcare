@@ -74,6 +74,8 @@ final class ActivityViewModel: OptimisticReplaceable {
     /// 🔑 목록을 AppState 가 아니라 **속성 옆인 여기** 둔다. 새 캐시를 더할 때 같은 파일에서 눈에 띈다
     /// (이 레포에서 「지울 것을 딴 파일에 나열」하다 조용히 빠뜨린 적이 있다).
     func reset() {
+        // 로그아웃·계정 전환 — 나간 사람의 타이머는 저장할 길이 없다(그 사람 경로). 기억하는 곳은 SiriSharedStore.clearAll 이 비운다.
+        if timerManager.isTimerRunning { timerManager.stopTimer() }
         todayActivities = []
         recentWeekActivities = []   // recentFeedingActivities 는 여기서 파생 — 따로 지울 것 없다
         recentTemperatureActivities = []
@@ -316,8 +318,39 @@ final class ActivityViewModel: OptimisticReplaceable {
         set { timerManager.currentBabyName = newValue }
     }
 
-    func startTimer(type: Activity.ActivityType) {
-        timerManager.startTimer(type: type)
+    /// 지금 도는 타이머(주인 포함) — 배너·판정이 본다.
+    var runningTimer: RunningTimer? { timerManager.running }
+
+    /// 이 기록(종류 · 아기)의 타이머가 도는가 — 기록 창의 타이머가 남의 아기 · 다른 종류의 것을 제 것으로 보지 않게.
+    func isTimerRunning(_ type: Activity.ActivityType, babyId: String?) -> Bool {
+        TimerRules.belongs(timerManager.running, type: type, babyId: babyId)
+    }
+
+    /// 켜려는 순간 — 판정이 `.start` 일 때만 켠다. 나머지(돌던 것을 저장할지 · 먼저 끝낼지)는 화면이 묻는다(`TimerStartPrompt`).
+    /// ⛔ 화면이 타이머를 직접 켜지 않는다 — 돌던 기록을 말없이 덮어쓰던 길(2026-11-16 점검).
+    @discardableResult
+    func requestTimerStart(type: Activity.ActivityType, owner: TimerOwner, now: Date = Date()) -> TimerRules.StartDecision {
+        let decision = TimerRules.startDecision(type: type, owner: owner, running: timerManager.running, now: now)
+        if decision == .start { startTimer(type: type, owner: owner) }
+        return decision
+    }
+
+    /// 「저장하고 시작」 — 돌던 것을 창 밖 저장으로 끝낸 뒤에만 새것을 켠다(저장이 안 되면 켜지 않는다).
+    @discardableResult
+    func saveRunningTimerThenStart(type: Activity.ActivityType, owner: TimerOwner, currentUserId: String,
+                                   now: Date = Date()) async -> RunningTimerStopOutcome {
+        let outcome = await stopAndSaveRunningTimer(currentUserId: currentUserId, fallbackOwner: owner, now: now)
+        switch outcome {
+        case .saved, .discarded, .nothingRunning:
+            startTimer(type: type, owner: owner)
+        case .needsForm:
+            break
+        }
+        return outcome
+    }
+
+    private func startTimer(type: Activity.ActivityType, owner: TimerOwner) {
+        timerManager.startTimer(type: type, owner: owner)
         // form 상태 초기화 (타이머 측정값 리셋)
         manualStartTime = timerManager.timerStartTime ?? Date()
         manualEndTime = nil
@@ -337,33 +370,47 @@ final class ActivityViewModel: OptimisticReplaceable {
         return duration
     }
 
-    /// 타이머-기반 기록(모유)의 저장 컨텍스트 — 타일 탭 시점(authVM/babyVM 접근 가능)에 캐시.
-    /// 배너 정지 시 이 컨텍스트로 저장(배너는 activityVM만 접근 가능해서 필요).
-    private var timerSaveContext: (userId: String, currentUserId: String, babyId: String)?
+    /// 창 밖에서(배너 ■ · 「저장하고 시작」) 멈추고 저장한다 — **어디서 켰든**(홈 · 기록 창 · 시리 · 앱을 다시 켠 뒤) 같은 길.
+    ///
+    /// 저장할 곳은 타이머가 들고 있는 주인 — 없으면(주인을 안 남기던 옛 판이 켠 타이머) `fallbackOwner`(지금 고른 아기).
+    /// 기록은 타이머 값만으로 만든다(`TimerRules.outsideDraft`) — 열려 있는 창의 입력은 그 창 기록 것이라 섞지 않는다.
+    /// 🩸 2026-11-16 점검: 전엔 홈 「모유」 단추로 켠 것만 저장하고 나머지는 **저장 없이** 껐다.
+    func stopAndSaveRunningTimer(currentUserId: String, fallbackOwner: TimerOwner?,
+                                 now: Date = Date()) async -> RunningTimerStopOutcome {
+        guard let running = timerManager.running else { return .nothingRunning }
+        guard let owner = running.owner ?? fallbackOwner else { return .needsForm(running) }
+        let draft = TimerRules.outsideDraft(for: running, babyId: owner.babyId, now: now)
 
-    /// 모유 등 시간-기록 타입: 타일 탭 → 타이머 즉시 시작 + 저장 컨텍스트 캐시.
-    /// 정지·저장은 '수유 중' 배너가 stopAndSaveActiveTimer로 처리.
-    func startTimedRecord(type: Activity.ActivityType, userId: String, currentUserId: String, babyId: String) {
-        timerSaveContext = (userId: userId, currentUserId: currentUserId, babyId: babyId)
-        startTimer(type: type)
-    }
-
-    /// 실행 중 타이머 정지 + 저장(makeDraft가 duration 캡처). 시간이 함께 기록된다.
-    /// 컨텍스트 없으면(시트에서 시작된 타이머) 저장 없이 정지 — 기존 동작 보존(시트가 저장 담당).
-    func stopAndSaveActiveTimer() async {
-        guard let type = activeTimerType, let ctx = timerSaveContext else {
-            _ = stopTimer()
-            return
+        switch TimerRules.stopDecision(for: draft) {
+        case .openForm:
+            return .needsForm(running)                 // 분유 양처럼 창에서 넣어야 하는 것 — 타이머는 그대로
+        case .discard:
+            timerManager.stopTimer()                   // 1초도 안 됐다 — 잰 것이 없다
+            return .discarded
+        case .save:
+            timerManager.stopTimer()                   // 먼저 멈춘다 — 저장을 기다리는 동안 두 번 눌러 두 번 저장되지 않게
+            guard let saved = await commit(draft: draft, userId: owner.dataUserId, currentUserId: currentUserId) else {
+                timerManager.restore(running)          // 저장이 안 됐으면 타이머를 되살린다(잰 시간을 버리지 않는다)
+                return .needsForm(running)
+            }
+            return .saved(saved)
         }
-        let draft = makeDraft(type: type, babyId: ctx.babyId)   // 타이머 running → stopTimer 호출·duration 캡처
-        _ = await commit(draft: draft, userId: ctx.userId, currentUserId: ctx.currentUserId)
-        timerSaveContext = nil
     }
 
     /// 앱 시작 시 강제 종료 전에 진행 중이던 타이머 복구
     func resumeTimerIfNeeded() {
         guard let resumed = timerManager.resumeTimerIfNeeded() else { return }
-        manualStartTime = resumed.startTime
+        alignFormTimes(with: resumed)
+    }
+
+    /// 앱이 화면에 다시 올 때 — 그 사이 시리가 켰거나 끄고 저장한 것을 따라간다(기억하는 곳이 정본).
+    /// 입력 칸(수동 시각)은 건드리지 않는다 — 열려 있던 창은 다른 기록을 쓰는 중일 수 있다.
+    func syncRunningTimerFromStore() {
+        timerManager.syncWithStore()
+    }
+
+    private func alignFormTimes(with timer: RunningTimer) {
+        manualStartTime = timer.startedAt
         manualEndTime = nil
         isTimeAdjusted = false
     }

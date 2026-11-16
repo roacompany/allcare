@@ -1,0 +1,124 @@
+import Foundation
+
+/// 이 타이머가 **누구의 기록인가** — 저장할 경로(가족 공유면 아기 주인 uid)와 아기.
+///
+/// 타이머가 스스로 들고 다닌다: 켤 때 정하고, 앱을 다시 켜도 · 아기를 바꿔도 · 시리가 켰어도 같은 곳에 저장된다.
+/// 🩸 2026-11-16 점검: 저장할 곳을 홈 「모유」 단추만 메모리에 들고 있어, 기록 창 · 시리 · 앱을 다시 켠 뒤의
+///    타이머는 배너 ■ 에서 **저장 없이** 꺼졌다(낮잠·밤잠이 말없이 사라짐).
+struct TimerOwner: Equatable, Sendable {
+    let dataUserId: String
+    let babyId: String
+}
+
+extension SiriRecordContext {
+    /// 시리 스냅숏과 같은 해석으로 정한 타이머 주인 — 로그인·아기가 준비 안 됐으면 nil(깨진 경로를 만들지 않는다).
+    var timerOwner: TimerOwner? {
+        guard case .ready(let ownerUserId, let babyId, _) = self else { return nil }
+        return TimerOwner(dataUserId: ownerUserId, babyId: babyId)
+    }
+}
+
+/// 창 밖에서(배너 ■ · 「저장하고 시작」) 멈춘 결과.
+enum RunningTimerStopOutcome: Equatable {
+    case saved(Activity)
+    /// 창에서 더 넣어야 저장된다(분유 양 등) — 타이머는 그대로 두고 그 기록 창을 연다.
+    case needsForm(RunningTimer)
+    /// 1초도 안 됐다 — 잰 것이 없어 버렸다.
+    case discarded
+    case nothingRunning
+}
+
+/// 타이머 하나를 두고 내리는 판정 — 부수효과 없음.
+///
+/// **타이머는 저장되거나, 사람이 버리기를 고를 때만 끝난다.** 탭·칸을 옮기거나, 창을 닫거나, 다른 타이머를 켜거나,
+/// 아기를 바꾸거나, 앱을 다시 켜는 것으로는 끝나지 않는다. 기록 창 · 홈 · 배너 · 시리가 이 답을 같이 쓴다.
+enum TimerRules {
+
+    /// 창 밖에서 멈출 때의 답.
+    enum StopDecision: Equatable {
+        /// 이대로 저장된다.
+        case save
+        /// 창에서 더 넣어야 저장된다(분유 양 · 24시간 넘은 잠) — 타이머는 그대로 두고 그 기록 창을 연다.
+        case openForm
+        /// 1초도 안 됐다 — 잰 것이 없다.
+        case discard
+    }
+
+    /// 켜려는 순간의 답 — 돌던 것을 말없이 덮어쓰지 않는다(시리가 「남의 타이머를 끄지 않는다」는 것과 같은 뜻).
+    enum StartDecision: Equatable {
+        /// 도는 것이 없다(또는 1초도 안 된 것뿐이다).
+        case start
+        /// 같은 아기의 같은 기록이 이미 돈다 — 그대로 둔다(다시 0부터 재지 않는다).
+        case alreadyRunning
+        /// 다른 기록이 돈다 — 「그것을 저장하고 시작」을 묻는다.
+        case saveRunningFirst(RunningTimer)
+        /// 다른 기록이 도는데 창에서 더 넣어야 저장된다(분유 양) — 먼저 끝내 달라고 한다.
+        case finishRunningFirst(RunningTimer)
+    }
+
+    /// 앱이 들고 있는 타이머(memory)와 기억하는 곳(store)을 맞출 때의 답 — 기억하는 곳이 정본이다.
+    /// 시리는 앱 화면 없이 타이머를 켜고(「잠들었어」) 끄고 저장한다(「깼어」).
+    enum Sync: Equatable {
+        case keep
+        /// 앱 밖에서 켰거나 바뀌었다 — 그것을 띄운다.
+        case adopt(RunningTimer)
+        /// 앱 밖에서 끝내고 이미 저장했다 — 앱은 들고 있던 것만 내려놓는다(또 저장하지 않는다).
+        case drop
+    }
+
+    /// 이 기록(종류 · 아기)의 타이머가 지금 도는가. 주인 없는 옛 타이머 · 아기를 모르는 자리는 지금 아기 것으로 본다.
+    nonisolated static func belongs(_ running: RunningTimer?, type: Activity.ActivityType, babyId: String?) -> Bool {
+        guard let running, running.type == type else { return false }
+        guard let owner = running.owner, let babyId else { return true }
+        return owner.babyId == babyId
+    }
+
+    /// 창 밖에서(배너 ■ · 「저장하고 시작」) 멈출 때 만들어질 기록 — **타이머 값만** 담는다.
+    /// 열려 있는 창의 입력(메모·방향·수동 시각)은 그 창의 기록 것이라 섞지 않는다.
+    /// 모양은 기록 창의 타이머 저장(`ActivityViewModel.makeDraft`)과 같다: 시작 · 걸린 시간 · 수면만 끝 시각.
+    nonisolated static func outsideDraft(for running: RunningTimer, babyId: String, now: Date) -> ActivityDraft {
+        var draft = ActivityDraft(babyId: babyId, type: running.type, startTime: running.startedAt)
+        draft.duration = max(0, now.timeIntervalSince(running.startedAt))
+        if running.type == .sleep { draft.endTime = now }
+        return draft
+    }
+
+    /// 저장 판정은 저장하는 곳(`ActivityDraftBuilder`)이 한다 — 여기서 규칙을 다시 쓰지 않는다.
+    nonisolated static func stopDecision(for draft: ActivityDraft) -> StopDecision {
+        switch ActivityDraftBuilder.build(draft) {
+        case .success:
+            return .save
+        case .failure(.tooShort):
+            return .discard
+        case .failure(.invalidAmount), .failure(.sleepTooLong), .failure(.invalidTemperature), .failure(.unknownType):
+            return .openForm
+        }
+    }
+
+    nonisolated static func startDecision(type: Activity.ActivityType, owner: TimerOwner,
+                                          running: RunningTimer?, now: Date) -> StartDecision {
+        guard let running else { return .start }
+        if belongs(running, type: type, babyId: owner.babyId) { return .alreadyRunning }
+        let runningBabyId = running.owner?.babyId ?? owner.babyId
+        switch stopDecision(for: outsideDraft(for: running, babyId: runningBabyId, now: now)) {
+        case .save: return .saveRunningFirst(running)
+        case .openForm: return .finishRunningFirst(running)
+        case .discard: return .start
+        }
+    }
+
+    nonisolated static func sync(memory: RunningTimer?, store: RunningTimer?) -> Sync {
+        switch (memory, store) {
+        case (nil, nil):
+            return .keep
+        case (nil, let stored?):
+            return .adopt(stored)
+        case (_?, nil):
+            return .drop
+        case (let held?, let stored?):
+            // 저장소는 초 단위 실수로 적는다 — 왕복 오차는 같은 타이머로 본다.
+            let sameMoment = abs(held.startedAt.timeIntervalSince(stored.startedAt)) < 1
+            return held.type == stored.type && sameMoment && held.owner == stored.owner ? .keep : .adopt(stored)
+        }
+    }
+}

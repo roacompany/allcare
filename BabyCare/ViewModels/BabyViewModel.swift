@@ -55,6 +55,17 @@ final class BabyViewModel {
         )
     }
 
+    /// 지금 켜는 타이머의 주인 — 시리 스냅숏과 같은 해석(`dataUserId` + 고른 아기).
+    /// 🔒 로그인 확인이 먼저다 — `dataUserId` 는 로그아웃 뒤에도 공유 아기의 소유자 uid 를 돌려준다(위 `publishSiriContext` 와 같은 까닭).
+    func timerOwner(currentUserId: String?) -> TimerOwner? {
+        guard let currentUserId, let baby = selectedBaby else { return nil }
+        return SiriRecordContext.resolve(
+            ownerUserId: dataUserId(currentUserId: currentUserId),
+            babyId: baby.id,
+            babyName: nil
+        ).timerOwner
+    }
+
     // MARK: - Account Switch Reset
 
     /// 로그아웃/계정 전환 시 사용자 데이터 초기화 (계정 간 잔존 방지).

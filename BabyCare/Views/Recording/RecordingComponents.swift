@@ -7,7 +7,7 @@ struct CategoryTabBar: View {
     var onChange: ((Activity.ActivityCategory) -> Void)? = nil
 
     // 유축(.pumping)은 빠른기록 그리드 미니시트 전용 — 풀폼 탭바엔 미노출.
-    private static let tabs: [Activity.ActivityCategory] = [.feeding, .sleep, .diaper, .health]
+    static let tabs: [Activity.ActivityCategory] = [.feeding, .sleep, .diaper, .health]
 
     var body: some View {
         HStack(spacing: 4) {
@@ -98,7 +98,7 @@ struct FeedingSubPicker: View {
         let emphasis = Color(type.emphasisColor)
         Button {
             guard selected != type else { return }
-            if activityVM.isTimerRunning { _ = activityVM.stopTimer() }
+            // 칸을 옮겨도 도는 타이머는 그대로 — 그 기록 칸으로 돌아오면 이어서 보인다(전엔 잰 시간을 버렸다 · 2026-11-16)
             withAnimation(.spring(duration: 0.25)) { selected = type }
         } label: {
             VStack(spacing: 4) {

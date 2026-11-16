@@ -12,8 +12,14 @@ struct HealthRecordView: View {
 
     var onSaved: (() -> Void)? = nil
 
-    @State private var selectedHealthType: HealthType = .temperature
+    @State private var selectedHealthType: HealthType
     @State private var saveFlow = RecordSaveFlow<Void>()
+
+    /// - Parameter initialType: 처음 열 칸 — 도는 목욕 타이머를 배너에서 열면 목욕 칸으로(전엔 늘 체온 칸이라 목욕을 누르면 타이머가 꺼졌다).
+    init(initialType: Activity.ActivityType? = nil, onSaved: (() -> Void)? = nil) {
+        self.onSaved = onSaved
+        _selectedHealthType = State(initialValue: HealthType.allCases.first { $0.activityType == initialType } ?? .temperature)
+    }
 
     // MARK: - Health sub-types
     enum HealthType: String, CaseIterable, Identifiable {
@@ -56,9 +62,7 @@ struct HealthRecordView: View {
                 HStack(spacing: 0) {
                     ForEach(HealthType.allCases) { hType in
                         Button {
-                            if activityVM.isTimerRunning {
-                                _ = activityVM.stopTimer()
-                            }
+                            // 칸을 옮겨도 도는 타이머는 그대로(목욕 타이머가 체온 칸으로 옮기면 꺼지던 길 · 2026-11-16)
                             withAnimation(.spring(duration: 0.3)) {
                                 selectedHealthType = hType
                             }

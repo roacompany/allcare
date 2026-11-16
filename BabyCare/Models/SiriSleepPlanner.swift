@@ -27,9 +27,10 @@ enum SiriSleepPlanner {
         case .notReady(let reason):
             return .notReady(reason)
 
-        case .ready(_, _, let babyName):
+        case .ready(_, let babyId, let babyName):
             if let running {
-                if running.type == .sleep {
+                // 같은 아기의 잠일 때만 「이미 자고 있다」 — 쌍둥이의 다른 아기 잠이면 남의 타이머다(busy)
+                if TimerRules.belongs(running, type: .sleep, babyId: babyId) {
                     let elapsed = SleepSession(startedAt: running.startedAt).duration(now: now)
                     return .alreadySleeping(dialog: "이미 자고 있다고 기록돼 있어요. \(spoken(elapsed))째예요")
                 }
@@ -53,10 +54,14 @@ enum SiriSleepPlanner {
             return .notSleeping(dialog: "자고 있다고 기록된 게 없어요")
         }
 
+        // 잠든 아기에게 저장한다 — 타이머가 주인을 들고 있으면 그것(그 사이 아기를 바꿨어도). 옛 타이머면 지금 아기.
+        let sleeper = running.owner ?? TimerOwner(dataUserId: ownerUserId, babyId: babyId)
+        let sleeperName = sleeper.babyId == babyId ? babyName : nil
+
         let session = SleepSession(startedAt: running.startedAt)
         let duration = session.duration(now: now)
 
-        var draft = ActivityDraft(babyId: babyId, type: .sleep, startTime: session.startedAt)
+        var draft = ActivityDraft(babyId: sleeper.babyId, type: .sleep, startTime: session.startedAt)
         draft.source = .siri
         draft.endTime = now
         draft.duration = duration
@@ -68,11 +73,11 @@ enum SiriSleepPlanner {
             return .save(SiriRecordPlanner.Plan(
                 activity: activity,
                 collectionPath: FirestoreCollections.babyChildPath(
-                    userId: ownerUserId,
-                    babyId: babyId,
+                    userId: sleeper.dataUserId,
+                    babyId: sleeper.babyId,
                     collection: FirestoreCollections.activities
                 ),
-                dialog: "\(subjectPrefix(babyName))\(spoken(duration)) 잤어요"
+                dialog: "\(subjectPrefix(sleeperName))\(spoken(duration)) 잤어요"
             ))
         }
     }

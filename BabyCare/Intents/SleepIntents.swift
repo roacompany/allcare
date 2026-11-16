@@ -12,15 +12,17 @@ struct StartSleepIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let now = Date()
+        let context = SiriRecordContextStore.current()
         let outcome = SiriSleepPlanner.planStart(
-            context: SiriRecordContextStore.current(),
+            context: context,
             running: RunningTimerStore.current(),
             now: now
         )
 
         switch outcome {
         case .start(let dialog):
-            RunningTimerStore.start(type: .sleep, at: now)
+            // 누구의 잠인지 같이 남긴다 — 앱을 열어 ■ 를 누르거나 「깼어」 할 때 그 아기에게 저장된다
+            RunningTimerStore.start(type: .sleep, at: now, owner: context.timerOwner)
             return .result(dialog: IntentDialog(stringLiteral: dialog))
         case .alreadySleeping(let dialog), .busy(let dialog), .notSleeping(let dialog):
             return .result(dialog: IntentDialog(stringLiteral: dialog))

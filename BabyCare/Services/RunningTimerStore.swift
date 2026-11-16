@@ -4,6 +4,8 @@ import Foundation
 struct RunningTimer: Equatable, Sendable {
     let type: Activity.ActivityType
     let startedAt: Date
+    /// 누구의 기록인가 — 주인을 안 남기던 옛 판이 켠 타이머는 nil(멈출 때 지금 고른 아기로 저장한다).
+    var owner: TimerOwner? = nil
 }
 
 /// 앱 안에만 있던 타이머 상태를 App Group 으로 옮긴 자리.
@@ -16,6 +18,8 @@ enum RunningTimerStore {
     private enum Keys {
         static let start = "siri_timer_start"
         static let type = "siri_timer_type"
+        static let ownerUserId = "siri_timer_ownerUserId"
+        static let babyId = "siri_timer_babyId"
     }
 
     /// 옮겨오기 전 자리(앱 전용이던 시절). 이관 뒤에는 쓰지 않는다.
@@ -31,18 +35,34 @@ enum RunningTimerStore {
         guard interval > 0,
               let raw = defaults.string(forKey: Keys.type),
               let type = Activity.ActivityType.known(rawValue: raw) else { return nil }
-        return RunningTimer(type: type, startedAt: Date(timeIntervalSince1970: interval))
+        return RunningTimer(type: type, startedAt: Date(timeIntervalSince1970: interval), owner: storedOwner())
     }
 
-    static func start(type: Activity.ActivityType, at date: Date) {
+    /// 주인 없이 켜면(옛 판에서 옮겨 온 타이머) 앞 타이머의 주인을 **지운다** — 남으면 새 타이머가 남의 아기에게 저장된다.
+    static func start(type: Activity.ActivityType, at date: Date, owner: TimerOwner? = nil) {
         guard type != .unknown else { return }
         defaults.set(date.timeIntervalSince1970, forKey: Keys.start)
         defaults.set(type.rawValue, forKey: Keys.type)
+        if let owner {
+            defaults.set(owner.dataUserId, forKey: Keys.ownerUserId)
+            defaults.set(owner.babyId, forKey: Keys.babyId)
+        } else {
+            defaults.removeObject(forKey: Keys.ownerUserId)
+            defaults.removeObject(forKey: Keys.babyId)
+        }
     }
 
     static func clear() {
-        defaults.removeObject(forKey: Keys.start)
-        defaults.removeObject(forKey: Keys.type)
+        [Keys.start, Keys.type, Keys.ownerUserId, Keys.babyId].forEach { defaults.removeObject(forKey: $0) }
+    }
+
+    /// 빈 값은 주인이 아니다 — `users//babies/...` 같은 깨진 경로를 만들지 않는다(`SiriRecordContext.resolve` 와 같은 규칙).
+    private static func storedOwner() -> TimerOwner? {
+        guard let user = defaults.string(forKey: Keys.ownerUserId)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !user.isEmpty,
+              let baby = defaults.string(forKey: Keys.babyId)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !baby.isEmpty else { return nil }
+        return TimerOwner(dataUserId: user, babyId: baby)
     }
 
     /// 🩸 업데이트 순간 타이머가 돌고 있었다면 잃지 않도록 옛 자리에서 한 번 옮겨 온다.

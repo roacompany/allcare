@@ -6,6 +6,8 @@ final class MockActivityFirestore: ActivityFirestoreProviding, @unchecked Sendab
     var errorOnSave: Error?
 
     private(set) var saveActivityCalls: [Activity] = []
+    /// 저장한 경로의 사용자(가족 공유면 아기 주인) — 「누구 경로에 저장했나」를 잰다.
+    private(set) var saveActivityUserIds: [String] = []
     private(set) var deleteActivityCalls: [String] = []
     private(set) var saveWeeklyMetricSnapshotCalls: [WeeklyMetricSnapshot] = []
 
@@ -16,6 +18,7 @@ final class MockActivityFirestore: ActivityFirestoreProviding, @unchecked Sendab
 
     func saveActivity(_ activity: Activity, userId: String) async throws {
         saveActivityCalls.append(activity)
+        saveActivityUserIds.append(userId)
         if let err = errorOnSave { throw err }
     }
 

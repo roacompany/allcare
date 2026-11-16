@@ -36,7 +36,8 @@ extension ActivityViewModel {
     /// (현행 applyTimerDuration / applyManualTimeAdjustment 로직 이관)
     func makeDraft(type: Activity.ActivityType, babyId: String) -> ActivityDraft {
         var d = ActivityDraft(babyId: babyId, type: type)
-        let timerBelongsToMe = isTimerRunning && activeTimerType == type
+        // 같은 종류라도 다른 아기의 타이머는 가져가지 않는다(쌍둥이) — 판정은 TimerRules.belongs 하나.
+        let timerBelongsToMe = TimerRules.belongs(timerManager.running, type: type, babyId: babyId)
         let wasManuallyAdjusted = isTimeAdjusted   // stopTimer 전 캡처(stopTimer가 isTimeAdjusted를 덮어씀)
 
         if timerBelongsToMe {

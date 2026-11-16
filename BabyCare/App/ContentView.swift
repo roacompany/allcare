@@ -20,6 +20,10 @@ struct ContentView: View {
     @State private var reorderProduct: BabyProduct?
     @State private var showRecording = false
     @State private var initialRecordingCategory: Activity.ActivityCategory?
+    /// 처음 열 기록 종류 — 배너에서 도는 타이머의 창을 열 때(그 칸까지).
+    @State private var initialRecordingType: Activity.ActivityType?
+    /// 도는 타이머가 지금 고르지 않은 아기 것일 때 알리는 말(쌍둥이) — 몰래 아기를 바꾸지 않는다.
+    @State private var otherBabyTimerNotice: OtherBabyTimerNotice?
     /// 「더 보기」에서 연 화면(여행 칸이 켜졌을 때 건강·설정이 여기로 들어간다).
     @State private var moreSelection: MoreItem?
     @State private var travelRouter = TravelSpaceRouter.shared
@@ -153,6 +157,8 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
+                // 앱 밖에서(시리 「잠들었어」·「깼어」) 켜고 끈 타이머를 따라간다 — 기억하는 곳이 정본
+                activityVM.syncRunningTimerFromStore()
                 presentAutoReviewIfClean()
                 scheduleWeeklyInsightIfNeeded()
                 // 백그라운드에서 돌아올 때 pending orphan 재체크 (PLAN P2-2)
@@ -422,6 +428,18 @@ struct ContentView: View {
         }
     }
 
+    /// 배너에서 도는 타이머의 기록 창을 연다 — 그 종류의 칸까지. 다른 아기 것이면 알리기만 한다(아기를 몰래 바꾸지 않는다).
+    private func openRunningTimerForm(_ running: RunningTimer) {
+        if let babyId = running.owner?.babyId, let selected = babyVM.selectedBaby?.id, babyId != selected {
+            let name = babyVM.babies.first { $0.id == babyId }?.name ?? "다른 아기"
+            otherBabyTimerNotice = OtherBabyTimerNotice(running: running, babyName: name)
+            return
+        }
+        initialRecordingCategory = running.type.category
+        initialRecordingType = running.type
+        showRecording = true
+    }
+
     /// 설정 화면으로 — 여행 칸이 켜져 있으면 「더 보기 > 설정」.
     private func openSettingsTab() {
         if FeatureFlags.travelEnabled {
@@ -518,8 +536,18 @@ struct ContentView: View {
         .sheet(isPresented: $showRecording, onDismiss: {
             activityVM.resetForm()
             initialRecordingCategory = nil
+            initialRecordingType = nil
         }) {
-            RecordingView(isPresented: $showRecording, initialCategory: initialRecordingCategory)
+            RecordingView(isPresented: $showRecording, initialCategory: initialRecordingCategory,
+                          initialType: initialRecordingType)
+        }
+        .alert(otherBabyTimerNotice?.title ?? "", isPresented: Binding(
+            get: { otherBabyTimerNotice != nil },
+            set: { if !$0 { otherBabyTimerNotice = nil } }
+        ), presenting: otherBabyTimerNotice) { _ in
+            Button("확인", role: .cancel) {}
+        } message: { notice in
+            Text(notice.message)
         }
         // 여행 공간 — 전체 화면이지만 아래에서 올라오지 않고 제자리에서 바뀐다(열고 닫기 모두 애니메이션 없음 · 설계 §7).
         // 겹치기(ZStack)는 아래 베이비케어 바가 화면 읽기에 남아 「여행」이 둘로 읽혔다(UI 테스트로 확인) → 전체 화면 유지.
@@ -528,9 +556,8 @@ struct ContentView: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
-                FloatingTimerBanner { category in
-                    initialRecordingCategory = category
-                    showRecording = true
+                FloatingTimerBanner { running in
+                    openRunningTimerForm(running)
                 }
                 FloatingMiniPlayer()
             }

@@ -12,8 +12,8 @@ struct DashboardView: View {
     @Environment(PregnancyViewModel.self) var pregnancyVM
 
     @State var showBabySelector = false
-    @State var showTimerWarningOnSwitch = false
-    @State var pendingBabySwitch: Baby?
+    /// 다른 타이머가 도는 중에 홈 「모유」를 눌렀다 — 돌던 것을 어떻게 할지 묻는 중(말없이 덮어쓰지 않는다).
+    @State var timerStartPrompt: TimerStartPrompt?
     @State var editingActivity: Activity?
     @State var productCandidates: [BabyProduct] = []
     @State var savedActivityType: Activity.ActivityType?
@@ -309,6 +309,10 @@ struct DashboardView: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .padding(.top, 8)
             }
+        }
+        .timerStartPrompt($timerStartPrompt) {
+            AnalyticsService.shared.trackEvent(AnalyticsEvents.dashboardQuickRecord,
+                                               parameters: [AnalyticsParams.category: Activity.ActivityType.feedingBreast.rawValue])
         }
         .sheet(item: $quickInputTile) { tile in
             // 통합 기록 시트 — 상세 타입(RecordEntryRule .detail)을 단일 시트로. (QuickInputSheet 대체)

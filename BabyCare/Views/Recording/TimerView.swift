@@ -6,6 +6,8 @@ import UIKit
 
 struct TimerView: View {
     @Environment(ActivityViewModel.self) private var activityVM
+    @Environment(BabyViewModel.self) private var babyVM
+    @Environment(AuthViewModel.self) private var authVM
 
     let type: Activity.ActivityType
     /// Accent colour for the ring and button.
@@ -14,6 +16,8 @@ struct TimerView: View {
     // Local animation state
     @State private var isPulsing = false
     @State private var stoppedDuration: TimeInterval = 0
+    /// 다른 타이머가 도는 중에 「시작」을 눌렀다 — 돌던 것을 어떻게 할지 묻는 중.
+    @State private var startPrompt: TimerStartPrompt?
 
     var body: some View {
         VStack(spacing: 24) {
@@ -25,7 +29,7 @@ struct TimerView: View {
                     .frame(width: 180, height: 180)
 
                 // Animated ring (only while running)
-                if activityVM.isTimerRunning && activityVM.activeTimerType == type {
+                if isActiveTimer {
                     Circle()
                         .stroke(
                             AngularGradient(
@@ -50,7 +54,7 @@ struct TimerView: View {
                         .foregroundStyle(accentColor)
                         .contentTransition(.numericText())
 
-                    if activityVM.isTimerRunning && activityVM.activeTimerType == type {
+                    if isActiveTimer {
                         Text("기록 중")
                             .font(.caption)
                             .foregroundStyle(accentColor.opacity(0.7))
@@ -58,7 +62,7 @@ struct TimerView: View {
                 }
             }
             .onAppear {
-                if activityVM.isTimerRunning && activityVM.activeTimerType == type {
+                if isActiveTimer {
                     isPulsing = true
                 }
             }
@@ -81,12 +85,14 @@ struct TimerView: View {
             .animation(.spring(duration: 0.3), value: isActiveTimer)
             .accessibilityLabel(isActiveTimer ? "타이머 정지. 현재 \(displayTime)" : "타이머 시작")
         }
+        .timerStartPrompt($startPrompt) { isPulsing = true }
     }
 
     // MARK: - Helpers
 
+    /// 이 기록(종류 · 지금 아기)의 타이머만 제 것 — 다른 아기 · 다른 종류의 타이머를 이 창이 멈추거나 저장하지 않는다.
     private var isActiveTimer: Bool {
-        activityVM.isTimerRunning && activityVM.activeTimerType == type
+        activityVM.isTimerRunning(type, babyId: babyVM.selectedBaby?.id)
     }
 
     private var displayTime: String {
@@ -105,10 +111,15 @@ struct TimerView: View {
             isPulsing = false
             UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
         } else {
-            stoppedDuration = 0
-            activityVM.startTimer(type: type)
-            isPulsing = true
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            guard let owner = babyVM.timerOwner(currentUserId: authVM.currentUserId) else { return }
+            let decision = activityVM.requestTimerStart(type: type, owner: owner)
+            if decision == .start {
+                stoppedDuration = 0
+                isPulsing = true
+                UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            }
+            // 다른 기록이 돌면 말없이 덮어쓰지 않고 묻는다(저장하고 시작 · 먼저 끝내기)
+            startPrompt = TimerStartPrompt(decision: decision, newType: type, owner: owner, babies: babyVM.babies)
         }
     }
 }
@@ -116,5 +127,7 @@ struct TimerView: View {
 #Preview {
     TimerView(type: .feedingBreast, accentColor: .pink)
         .environment(ActivityViewModel())
+        .environment(BabyViewModel())
+        .environment(AuthViewModel())
         .padding()
 }
