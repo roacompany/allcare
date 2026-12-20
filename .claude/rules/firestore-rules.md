@@ -9,6 +9,7 @@ globs: "**/Services/**,**/ViewModels/**,**/firestore.rules,**/firestore-tests/**
 - Firestore: 200MB persistent cache, 30개 컬렉션 상수 (24기본 + 6 pregnancy 코드 보존, UI hidden)
 - 증분 카운터 필드 (FieldValue.increment + merge:true)는 반드시 `Int?` + `?? 0` 패턴 사용 — fresh user fetchStats decode 실패 방지
 - 페이지네이션: 일기 커서/구매 limit/할일 필터
+- **`getDocuments` 의 빈 답은 「없다」가 아닐 수 있다** — 망이 없으면 오류가 아니라 이 기기에 받아 둔 것만 온다(받아 둔 것이 없으면 빈 목록). 비었을 때 무언가를 **만드는** 코드는 `metadata.isFromCache` 로 「모른다」를 가린다(선례: `fetchVaccinations` · `fetchMilestones` 의 nil). 🩸 2026-12-20: 망이 없는 곳에서 이 기기로 처음 연 아기에게 접종 · 이정표 일정이 한 벌 더 생길 수 있었다.
 
 ## collectionGroup 규칙
 

@@ -79,3 +79,15 @@ globs: "**/*.swift"
 - 도는 타이머는 주인(데이터 경로 uid · 아기 id)과 모유 방향을 App Group 에 같이 둔다. 값을 더하면 키를 `siri_` 로 시작할 것 — 로그아웃 때 `SiriSharedStore.clearAll` 이 이 접두로 지운다.
 - 「○○ 저장하고 ○○ 시작」은 새 타이머를 **바로** 켜고(`switchRunningTimer`) 돌던 것의 저장은 그 뒤에 따로 기다린다(`savePendingTimer`) — firestore-rules.md 「로컬 상태 전환을 저장 뒤에 두지 말 것」.
 - 🩸 2026-11-16 점검: 띠 ■ · 다른 「시작」 · 탭 옮기기가 타이머를 저장 없이 끝내 부모의 잠·수유 기록이 말없이 사라졌다. 설계 = `docs/superpowers/specs/2026-11-16-timer-never-lost-design.md`.
+
+## 기록 창 · 저장 · 지우기 · 아기 바꾸기 — 판정은 한 곳에서 (2026-12-20)
+
+- **새 입력 칸은 `RecordFormInput` 에 넣고, 사람이 넣는 길은 `form.enter` 하나로 둔다.** 그러면 비우기 · 「저장하지 않고 닫을까요?」 · 탭 옮기기 · 종류 바꾸기가 저절로 따라온다. 앱이 채우는 값(지난 양 · 반대쪽 방향)은 `form.prefill` 로 — 안 그러면 닫을 때마다 묻는다.
+- **적은 것(값 · 메모 · 시각)은 적은 종류에 남는다** — 한 탭에 여러 종류가 있어도(체온 · 투약 · 목욕) 저장한 종류만 비운다(`RecordForm.show` · `clear(saved:)`). 시각이나 메모만 적었으면 다음에 고른 종류로 따라간다. 고른 종류의 화면에 없는 값은 따라가지 않는다(이유식의 양 · 반응이 간식으로 가면 안 보이는 채 저장되거나 말없이 빠진다). 기저귀는 한 번 간 것이라 세 종류가 한 벌이다.
+- **기록 창 뒤의 화면은 알림 창을 바로 띄우지 않는다** — 뒤에서 `.alert` 이 뜨면 위에 떠 있던 창이 닫히고 넣던 것이 묻지도 않고 사라진다(`.sheet` 는 안 그렇다). 실패 알림은 `failureAlert` 하나로(창이 닫힌 뒤에 뜬다), 저장 직후의 물음은 위에 떠 있는 쪽이 묻는다(`medicationQuestion`). 새 기록 창에는 `unsavedInputGuard` 를 단다. 위젯 · 주소가 창을 여는 길은 `AppState.isTypingInWindow` 를 먼저 본다(쓰던 기록 · 일기가 새 창에 밀려난다). 🩸 2026-12-21: 체온을 넣어 두고 투약을 저장하면 「다음 투약 알림」 물음이 창을 닫아 체온이 사라졌다 — 코드를 읽어서는 못 봤고 앱을 눌러서 나왔다.
+- **저장은 `RecordSaveOutcome` 셋 중 하나로 끝난다.** 안내 · 재고 · 비우기는 `.saved` 일 때만 하고, 되돌릴 기록은 저장이 돌려준 그것이다(목록의 첫 줄로 집지 않는다).
+- **서버 답을 기다리는 일을 저장 꼬리에서 기다리지 않는다** — 배지는 `BadgeAwarder.award`(바로 돌아온다). 기다리면 망이 약할 때 「저장」이 계속 돈다.
+- **지우기 = 묻고 → 바로 빼고 → 거부되면 그 줄만 되돌린다.** `swipeToDelete` + `deleteQuestion`(글은 `DeleteQuestion`) → `optimisticDelete` → `failureAlert`. 되돌릴 자리는 번호가 아니라 `ListUndo` 가 찾는다. `.timedOut` 은 거부가 아니다(`serverRejection(of:)`).
+- **늦은 답은 지금 아기 · 지금 사람 것일 때만 넣는다** — 물을 때의 아기를 들고 있다가 답이 온 뒤 견준다. 다른 아기를 고르면 답을 기다리지 않고 먼저 비운다(`loadTodayActivities` · `HealthViewModel.show`). 불러오는 사이 이 휴대폰에서 바꾼 것을 옛 답이 덮지 않게 — 여러 목록을 함께 물으면 답이 오는 대로 넣고(`HealthViewModel.loadLists`), 한 목록을 나눠 물으면 `RecordChanges` 로 다시 얹는다.
+- **사람의 자료를 드는 뷰모델은 `UserScoped`** — `AppState.userScoped` 에 들고, 칸을 더하면 `reset()` 에도 더한다. 빠뜨리면 `testEveryViewModelIsUserScoped` 가 빨강이다.
+- 계획 = `docs/superpowers/plans/2026-12-20-records-never-lost.md`.
