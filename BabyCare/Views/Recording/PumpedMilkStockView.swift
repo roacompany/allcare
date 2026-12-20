@@ -75,7 +75,7 @@ struct PumpedMilkStockView: View {
                     .overlay(alignment: .top) { Divider() }
                 }
             }
-            .sheet(isPresented: $showFeedSheet) {
+            .sheet(isPresented: $showFeedSheet, onDismiss: { activityVM.resetForm() }) {
                 UnifiedRecordSheet(type: .feedingBottle, contentPreset: .breastMilk)
             }
             .task { await load() }

@@ -145,11 +145,7 @@ struct GrowthView: View {
             .onChange(of: babyVM.selectedBaby?.id) {
                 Task { await loadRecords() }
             }
-            .alert("오류", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
-                Button("확인", role: .cancel) { }
-            } message: {
-                Text(saveError ?? "")
-            }
+            .failureAlert($saveError)
     }
 
     // MARK: - Data
@@ -176,6 +172,8 @@ struct GrowthView: View {
     }
 
     func saveNewRecord() async {
+        // 창이 닫히는 사이의 두 번째 누름은 받지 않는다 — 새 기록이 하나 더 생긴다
+        guard showAddRecord, !growthVM.isSaving else { return }
         guard let userId = babyVM.resolvedUserId(auth: authVM),
               let babyId = babyVM.selectedBaby?.id else { return }
 
@@ -273,11 +271,10 @@ struct GrowthView: View {
     }
 
     func deleteRecord(_ record: GrowthRecord) async {
-        guard let userId = babyVM.resolvedUserId(auth: authVM),
-              let babyId = babyVM.selectedBaby?.id else { return }
+        guard let userId = babyVM.resolvedUserId(auth: authVM) else { return }
 
         do {
-            try await growthVM.deleteRecord(record, userId: userId, babyId: babyId)
+            try await growthVM.deleteRecord(record, userId: userId, babyId: record.babyId)
             recordToDelete = nil
             editingRecord = nil   // 지운 기록의 수정 창을 닫는다
         } catch {

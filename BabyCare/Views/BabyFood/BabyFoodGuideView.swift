@@ -5,7 +5,7 @@ struct BabyFoodGuideView: View {
 
     private var currentAgeMonths: Int {
         guard let baby = babyVM.selectedBaby else { return 0 }
-        return Calendar.current.dateComponents([.month], from: baby.birthDate, to: Date()).month ?? 0
+        return baby.ageInMonths()
     }
 
     private var currentStage: BabyFoodStage? {

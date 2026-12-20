@@ -21,28 +21,17 @@ extension DashboardView {
             }
         }
 
-        // 아기 월령을 수유 예측에 반영
-        let ageMonths = Calendar.current.dateComponents([.month], from: baby.birthDate, to: Date()).month ?? 3
-        activityVM.babyAgeInMonths = ageMonths
-
         // 병렬 로딩: 활동 + 건강 + 용품 + 공지
-        async let loadActivities: Void = activityVM.loadTodayActivities(userId: dataUserId, babyId: baby.id)
-        async let loadHealth: Void = healthVM.loadAll(userId: dataUserId, babyId: baby.id, babyName: baby.name)
+        async let loadActivities: Void = activityVM.loadTodayActivities(userId: dataUserId, baby: baby).value
+        async let loadHealth: Void = healthVM.loadAll(userId: dataUserId, baby: baby).value
         async let loadProducts: Void = productVM.loadProducts(userId: currentUserId)
         async let loadAnnouncements: Void = announcementVM.loadAnnouncements()
 
         _ = await (loadActivities, loadHealth, loadProducts, loadAnnouncements)
+        guard babyVM.selectedBaby?.id == baby.id else { return }   // 기다리는 사이 다른 아기를 골랐다
 
         // 스케줄 자동 생성 (필요 시)
-        await healthVM.generateScheduleIfNeeded(
-            babyId: baby.id,
-            birthDate: baby.birthDate,
-            userId: dataUserId,
-            babyName: baby.name
-        )
-
-        // 위젯 데이터 동기화
-        activityVM.syncWidgetData(babyName: baby.name, babyAge: baby.ageText)
+        healthVM.generateScheduleIfNeeded(for: baby, userId: dataUserId)
 
         // 인사이트 카드 갱신
         insightService.refresh(
@@ -64,7 +53,8 @@ extension DashboardView {
         await quickSave(type: tile.type)
     }
 
-    func quickSave(type: Activity.ActivityType) async {
+    /// - Parameter confirmedRepeat: 「한 번 더 적을까요?」에 「한 번 더」를 누른 뒤의 저장.
+    func quickSave(type: Activity.ActivityType, confirmedRepeat: Bool = false) async {
         // 상세 입력이 필요한 타입은 통합 기록 시트로 (RecordEntryRule 단일 정책 — 기존 needsQuickInput 대체)
         if RecordEntryRule.mode(for: type) == .detail {
             quickInputTile = RecordTile(type)
@@ -86,31 +76,49 @@ extension DashboardView {
             timerStartPrompt = TimerStartPrompt(decision: decision, newType: type, owner: owner, babies: babyVM.babies)
             return
         }
-        await activityVM.quickSave(userId: dataUserId, currentUserId: currentUserId, babyId: baby.id, type: type)
-        if activityVM.errorMessage == nil {
-            // 저장 성공 후 발화. category = 영어 rawValue (한글 displayName 금지 — GA4 차원 파편화)
-            AnalyticsService.shared.trackEvent(AnalyticsEvents.dashboardQuickRecord, parameters: [AnalyticsParams.category: type.rawValue])
+        if !confirmedRepeat {
+            switch QuickSaveRule.answer(type: type, babyId: baby.id, records: activityVM.todayActivities, now: Date()) {
+            case .save:
+                break
+            case .ignore:
+                return
+            case .ask:
+                repeatQuestionType = type
+                return
+            }
         }
-
-        showSavedFeedback(for: type)
+        guard let saved = await activityVM.quickSave(
+            userId: dataUserId, currentUserId: currentUserId, babyId: baby.id, type: type
+        ) else { return }
+        // 저장 성공 후 발화. category = 영어 rawValue (한글 displayName 금지 — GA4 차원 파편화)
+        AnalyticsService.shared.trackEvent(AnalyticsEvents.dashboardQuickRecord, parameters: [AnalyticsParams.category: type.rawValue])
+        showSavedFeedback(for: saved)
 
         if let candidates = await productVM.deductStockForActivity(type, userId: currentUserId) {
             productCandidates = candidates
         }
     }
 
-    /// 저장 성공 피드백 — 햅틱 + 대시보드 토스트(savedActivityType). 그리드 즉시저장 + 통합 시트 공용.
-    func showSavedFeedback(for type: Activity.ActivityType) {
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.success)
-        lastSavedActivity = activityVM.todayActivities.first
-        withAnimation(.spring(duration: 0.3)) {
-            savedActivityType = type
-        }
+    // MARK: - 고치기 · 지우기 — 안 되면 줄은 제자리로 돌아오고(뷰모델) 까닭이 바로 뜬다
+
+    func update(_ activity: Activity) {
+        guard let userId = babyVM.resolvedUserId(auth: authVM) else { return }
         Task {
-            try? await Task.sleep(for: .seconds(3))
-            withAnimation { savedActivityType = nil; lastSavedActivity = nil }
+            if let reason = await activityVM.updateActivity(activity, userId: userId) { failureReason = reason }
         }
+    }
+
+    func delete(_ activity: Activity) {
+        guard let userId = babyVM.resolvedUserId(auth: authVM) else { return }
+        Task {
+            if let reason = await activityVM.deleteActivity(activity, userId: userId) { failureReason = reason }
+        }
+    }
+
+    /// 저장 성공 피드백 — 햅틱 + 홈 위쪽 안내(`savedToast`). 그리드 즉시저장 + 통합 시트 공용.
+    func showSavedFeedback(for activity: Activity) {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        savedFeedback.show(activity)
     }
 
 }

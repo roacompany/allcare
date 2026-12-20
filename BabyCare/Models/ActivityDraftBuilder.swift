@@ -3,7 +3,12 @@ import Foundation
 /// ActivityDraft(순수 스냅샷) → 검증된 Activity 변환. 부수효과 없음(테스트 용이).
 /// 현행 ActivityViewModel+Save 의 applyTypeFields / validateActivity 로직 이관.
 enum ActivityDraftBuilder {
-    nonisolated static func build(_ draft: ActivityDraft) -> Result<Activity, RecordValidationError> {
+    /// 손으로 넣은 잠의 최소 길이 — 이보다 짧으면 깬 시각을 안 넣은 것이다.
+    nonisolated static let minimumSleepSeconds: TimeInterval = 60
+    /// 앞날로 치지 않는 어긋남 — 휴대폰끼리 시계가 조금 다르다.
+    nonisolated static let futureToleranceSeconds: TimeInterval = 300
+
+    nonisolated static func build(_ draft: ActivityDraft, now: Date = Date()) -> Result<Activity, RecordValidationError> {
         guard draft.type != .unknown else { return .failure(.unknownType) }
 
         var a = Activity(babyId: draft.babyId, type: draft.type)
@@ -13,7 +18,7 @@ enum ActivityDraftBuilder {
         if let dur = draft.duration { a.duration = dur }
 
         if let err = applyTypeFields(draft, to: &a) { return .failure(err) }
-        if let err = validate(draft, activity: a) { return .failure(err) }
+        if let err = validate(draft, activity: a, now: now) { return .failure(err) }
 
         let trimmed = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { a.note = trimmed }
@@ -65,10 +70,16 @@ enum ActivityDraftBuilder {
         return nil
     }
 
-    /// 저장 전 공통 검증(최소 1초·수면 24h). 현행 validateActivity 이관.
-    private nonisolated static func validate(_ draft: ActivityDraft, activity a: Activity) -> RecordValidationError? {
+    /// 저장 전 공통 검증 — 앞날 · 최소 1초 · 잠의 깬 시각 · 잠 24시간.
+    private nonisolated static func validate(_ draft: ActivityDraft, activity a: Activity, now: Date) -> RecordValidationError? {
+        if a.startTime.timeIntervalSince(now) > futureToleranceSeconds { return .inFuture }
         if let dur = a.duration, dur < 1, !draft.wasManuallyAdjusted { return .tooShort }
-        if draft.type == .sleep, let dur = a.duration, dur > AppConstants.secondsPerDay { return .sleepTooLong }
+        guard draft.type == .sleep else { return nil }
+        // 잠은 깬 시각이 있어야 기록이다 — 손으로 넣었거나 끝이 없으면 1분을 넘어야 한다.
+        // 타이머가 잰 잠은 위의 1초 규칙만 본다(띠 ■ 가 잰 시간을 말없이 버리지 않게).
+        let slept = a.duration ?? a.endTime?.timeIntervalSince(a.startTime)
+        if draft.wasManuallyAdjusted || slept == nil, (slept ?? 0) < minimumSleepSeconds { return .needsWakeTime }
+        if let slept, slept > AppConstants.secondsPerDay { return .sleepTooLong }
         return nil
     }
 }

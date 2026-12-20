@@ -127,7 +127,7 @@ enum TimerRules {
     }
 
     /// 창 밖에서(배너 ■ · 「저장하고 시작」) 멈출 때 만들어질 기록 — **타이머 값만** 담는다.
-    /// 열려 있는 창의 입력(메모·방향·수동 시각)은 그 창의 기록 것이라 섞지 않는다.
+    /// 열린 창에서 그 기록을 고치던 것까지 담는 일은 `ActivityViewModel.outsideDraft` 가 한다.
     /// 모양은 기록 창의 타이머 저장(`ActivityViewModel.makeDraft`)과 같다: 시작 · 걸린 시간 · 수면만 끝 시각.
     nonisolated static func outsideDraft(for running: RunningTimer, babyId: String, now: Date) -> ActivityDraft {
         var draft = ActivityDraft(babyId: babyId, type: running.type, startTime: running.startedAt)
@@ -138,25 +138,30 @@ enum TimerRules {
     }
 
     /// 저장 판정은 저장하는 곳(`ActivityDraftBuilder`)이 한다 — 여기서 규칙을 다시 쓰지 않는다.
-    nonisolated static func stopDecision(for draft: ActivityDraft) -> StopDecision {
-        switch ActivityDraftBuilder.build(draft) {
+    nonisolated static func stopDecision(for draft: ActivityDraft, now: Date) -> StopDecision {
+        switch ActivityDraftBuilder.build(draft, now: now) {
         case .success:
             return .save
         case .failure(.tooShort):
             return .discard
-        case .failure(.invalidAmount), .failure(.sleepTooLong), .failure(.invalidTemperature), .failure(.unknownType):
+        case .failure(.invalidAmount), .failure(.sleepTooLong), .failure(.invalidTemperature), .failure(.unknownType),
+             .failure(.needsWakeTime), .failure(.inFuture):
             return .openForm
         }
     }
 
-    nonisolated static func startDecision(type: Activity.ActivityType, owner: TimerOwner,
-                                          running: RunningTimer?, now: Date) -> StartDecision {
+    /// - Parameter draft: 돌던 것이 저장될 모습(창에서 고치던 것까지) — 없으면 타이머 값만으로 만든다.
+    ///   묻는 말의 「40분 잰」도 이것의 시작부터 센다.
+    nonisolated static func startDecision(type: Activity.ActivityType, owner: TimerOwner, running: RunningTimer?,
+                                          draft: ActivityDraft? = nil, now: Date) -> StartDecision {
         guard let running else { return .start }
         if belongs(running, type: type, babyId: owner.babyId) { return .alreadyRunning }
         let runningBabyId = running.owner?.babyId ?? owner.babyId
-        switch stopDecision(for: outsideDraft(for: running, babyId: runningBabyId, now: now)) {
-        case .save: return .saveRunningFirst(running)
-        case .openForm: return .finishRunningFirst(running)
+        let draft = draft ?? outsideDraft(for: running, babyId: runningBabyId, now: now)
+        let asked = RunningTimer(type: running.type, startedAt: draft.startTime, owner: running.owner, side: running.side)
+        switch stopDecision(for: draft, now: now) {
+        case .save: return .saveRunningFirst(asked)
+        case .openForm: return .finishRunningFirst(asked)
         case .discard: return .start
         }
     }

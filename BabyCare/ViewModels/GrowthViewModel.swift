@@ -6,17 +6,34 @@ final class GrowthViewModel {
     var isLoading = false
     var saveError: String?
 
-    private let firestoreService = FirestoreService.shared
+    private let firestoreService: GrowthFirestoreProviding
+    private let badges: BadgeAwarder
+
+    /// 들고 있는 기록의 주인 — 답이 왔을 때 달라져 있으면 그 답은 버린다.
+    private var shownBabyId: String?
+
+    /// 저장하는 중 — 두 입력 창의 「저장」을 잠근다. 새 기록은 누를 때마다 새로 만들어지므로, 잠그지 않으면 같은 기록이 또 남는다.
+    private(set) var isSaving = false
+
+    init(firestoreService: GrowthFirestoreProviding = FirestoreService.shared, badges: BadgeAwarder = BadgeAwarder()) {
+        self.firestoreService = firestoreService
+        self.badges = badges
+    }
 
     // MARK: - Load
 
     func loadRecords(userId: String, babyId: String) async {
+        if babyId != shownBabyId { records = [] }   // 앞 아기의 키와 몸무게를 치운다
+        shownBabyId = babyId
         isLoading = true
-        defer { isLoading = false }
+        defer { if shownBabyId == babyId { isLoading = false } }
         do {
-            records = try await firestoreService.fetchGrowthRecords(userId: userId, babyId: babyId)
+            let fetched = try await firestoreService.fetchGrowthRecords(userId: userId, babyId: babyId)
+            guard shownBabyId == babyId else { return }
+            records = fetched
         } catch {
             logSilent("성장 기록 로드 실패", error: error, logger: AppLogger.firestore)
+            guard shownBabyId == babyId else { return }
             records = []
         }
     }
@@ -27,6 +44,9 @@ final class GrowthViewModel {
     /// - Parameter userId: 데이터 저장 path (가족 공유 시 owner uid).
     /// - Parameter currentUserId: 배지 부여 본인 uid (H-4 회귀 fix).
     func saveRecord(_ record: GrowthRecord, userId: String, currentUserId: String, baby: Baby? = nil) async throws {
+        guard !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
         do {
             try await firestoreService.saveGrowthRecord(record, userId: userId)
         } catch {
@@ -40,9 +60,7 @@ final class GrowthViewModel {
         AnalyticsService.shared.trackEvent(AnalyticsEvents.growthDataInput)
         records.append(record)
         records.sort { $0.date < $1.date }
-        let event = BadgeEvaluator.Event(kind: .growthLogged, babyId: record.babyId, at: record.date)
-        let earned = await BadgeEvaluator().evaluate(event: event, userId: currentUserId)
-        AppState.shared.badgePresenter.enqueue(earned)
+        badges.award(.init(kind: .growthLogged, babyId: record.babyId, at: record.date), userId: currentUserId)
 
         // 위젯 성장 백분위 동기화
         if let baby {
@@ -61,8 +79,7 @@ final class GrowthViewModel {
     // MARK: - Widget Sync
 
     private func syncWidgetGrowthPercentile(record: GrowthRecord, baby: Baby) {
-        let calendar = Calendar.current
-        let ageMonths = calendar.dateComponents([.month], from: baby.birthDate, to: record.date).month ?? 0
+        let ageMonths = baby.ageInMonths(at: record.date)
 
         let weightPct: Double?
         if let weight = record.weight {
@@ -85,12 +102,15 @@ final class GrowthViewModel {
             heightPercentile: heightPct,
             measuredAt: record.date
         )
-        WidgetDataStore.updateGrowthPercentile(percentile)
+        WidgetDataStore.updateGrowthPercentile(percentile, babyId: record.babyId)
     }
 
     // MARK: - Update
 
     func updateRecord(_ updated: GrowthRecord, userId: String) async throws {
+        guard !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
         do {
             try await firestoreService.updateGrowthRecord(updated, userId: userId)
         } catch {

@@ -50,38 +50,17 @@ struct FeedingRecordView: View {
             .padding(.top, 8)
         }
         .safeAreaInset(edge: .bottom) {
-            SaveBar(isSaving: saveFlow.isSaving, isEnabled: canSave, color: accentColor, action: save)
+            SaveBar(isSaving: saveFlow.isSaving, isEnabled: canSave, color: accentColor, action: { save() })
         }
         .onAppear {
             AnalyticsService.shared.trackScreen(AnalyticsScreens.feedRecording)
-            // 모유수유: 도는 모유 타이머의 방향, 없으면 이전 기록의 반대편 자동 제안
-            if type == .feedingBreast {
-                activityVM.prepareBreastSide(babyId: babyVM.selectedBaby?.id)
-            } else if type == .feedingPumping {
-                activityVM.selectedSide = .both   // 유축 기본 방향
-            }
-            // B3: 직전 값 프리필 — 사용자가 이미 입력했으면(비어있지 않으면) 유지
-            if (type == .feedingBottle || type == .feedingPumping), activityVM.amount.isEmpty,
-               let last = RecordPrefillPolicy.lastAmount(
-                   type: type,
-                   todayActivities: activityVM.todayActivities,
-                   recentActivities: activityVM.recentWeekActivities
-               ) {
-                activityVM.amount = last
-            }
-            if type == .feedingBottle,
-               let content = RecordPrefillPolicy.lastFeedingContent(
-                   todayActivities: activityVM.todayActivities,
-                   recentActivities: activityVM.recentWeekActivities
-               ) {
-                activityVM.selectedFeedingContent = content
-            }
+            activityVM.prefillFeeding(type, babyId: babyVM.selectedBaby?.id)
         }
+        .duplicateQuestion(flow: $saveFlow, onSave: { save(confirmedDuplicate: true) })
         .productPicker(flow: $saveFlow, onSelect: { selected in
             Task {
                 guard let userId = authVM.currentUserId else { return }
-                let feedAmount = Int(activityVM.amount)
-                await productVM.deductFromProduct(selected, userId: userId, recordedAmount: feedAmount)
+                await productVM.deductFromProduct(selected, userId: userId)
             }
         }, onFinished: { onSaved?() })
     }
@@ -292,39 +271,42 @@ struct FeedingRecordView: View {
 
     // MARK: - Actions
 
-    private func save() {
+    private func save(confirmedDuplicate: Bool = false) {
         guard let currentUserId = authVM.currentUserId,
               let baby = babyVM.selectedBaby else { return }
         let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
         saveFlow.begin()
         Task {
-            await activityVM.saveActivity(userId: dataUserId, currentUserId: currentUserId, babyId: baby.id, type: type)
-            guard activityVM.errorMessage == nil else {
+            switch await activityVM.saveActivity(userId: dataUserId, currentUserId: currentUserId, babyId: baby.id,
+                                                 type: type, confirmedDuplicate: confirmedDuplicate) {
+            case .needsConfirm:
+                saveFlow.askDuplicate()
+            case .blocked:
                 saveFlow.failed()
-                return
+            case .saved(let saved):
+                // 여기서부터 칸은 비워져 있다 — 분석도 재고도 저장된 그 기록을 본다.
+                trackSaveSuccess(saved)
+                // 유축한 모유 병수유는 분유 재고를 차감하지 않는다 (모유 ≠ formula)
+                // 양을 넘기지 않아 기본 단위만 빠지는 것은 지금 그대로다 — 먹인 양만큼 빼는 일은 점검표 170(PO 결정 13)에서 정한다.
+                let candidates = saved.isBreastMilkBottle
+                    ? nil
+                    : await productVM.deductStockForActivity(type, userId: currentUserId)
+                if saveFlow.saved((), candidates: candidates) != nil { onSaved?() }
             }
-            trackSaveSuccess()
-            let feedAmount = Int(activityVM.amount)
-            // 유축한 모유 병수유는 분유 재고를 차감하지 않는다 (모유 ≠ formula)
-            let skipFormulaDeduction = (type == .feedingBottle && activityVM.selectedFeedingContent == .breastMilk)
-            let candidates = skipFormulaDeduction
-                ? nil
-                : await productVM.deductStockForActivity(type, userId: currentUserId, recordedAmount: feedAmount)
-            if saveFlow.saved((), candidates: candidates) != nil { onSaved?() }
         }
     }
 
     /// 저장 성공 후 발화 (시도≠성공 혼재 방지). category 값은 영어 rawValue 고정.
     /// 유축은 섭취가 아니므로 feed_record_save 대신 pumping_recorded (생산/섭취 의료 격리와 동일 원칙).
-    private func trackSaveSuccess() {
-        if type == .feedingPumping {
+    private func trackSaveSuccess(_ saved: Activity) {
+        if saved.type == .feedingPumping {
             AnalyticsService.shared.trackEvent(AnalyticsEvents.pumpingRecorded, parameters:
-                PumpingAnalytics.recordedParameters(amount: Double(activityVM.amount), side: activityVM.selectedSide))
+                PumpingAnalytics.recordedParameters(amount: saved.amount, side: saved.side ?? .both))
             return
         }
-        var params = [AnalyticsParams.category: type.rawValue]
-        if type == .feedingBottle {
-            params[AnalyticsParams.content] = activityVM.selectedFeedingContent.rawValue
+        var params = [AnalyticsParams.category: saved.type.rawValue]
+        if saved.type == .feedingBottle {
+            params[AnalyticsParams.content] = (saved.feedingContent ?? .formula).rawValue
         }
         AnalyticsService.shared.trackEvent(AnalyticsEvents.feedRecordSave, parameters: params)
     }

@@ -6,7 +6,22 @@ enum ServerConfirmationError: Error, Equatable {
     case timedOut
 }
 
+extension Error {
+    /// 서버가 받아들이지 않은 까닭 — 읽고 할 일을 아는 말로.
+    var rejectionReason: String {
+        FirestoreService.isPermissionDenied(self)
+            ? "이 아기의 기록을 바꿀 권한이 없습니다. 가족 공유가 끝났는지 확인해 주세요."
+            : "잠시 후 다시 시도해 주세요."
+    }
+}
+
 extension FirestoreService {
+    /// 규칙이 막았나 — 가족 공유가 끝났거나 남의 경로다.
+    static func isPermissionDenied(_ error: Error) -> Bool {
+        let ns = error as NSError
+        return ns.domain == FirestoreErrorDomain && ns.code == FirestoreErrorCode.permissionDenied.rawValue
+    }
+
     /// 서버 확인 쓰기의 기다리는 시간. 오프라인이면 Firestore 는 서버 답(completion)을 부르지 않아 끝없이 기다리게 된다.
     static let serverConfirmationTimeout: TimeInterval = 15
 

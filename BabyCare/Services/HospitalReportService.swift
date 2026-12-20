@@ -59,8 +59,7 @@ final class HospitalReportService: @unchecked Sendable {
     // MARK: - 유저 프롬프트 (AnalysisResult JSON 주입)
 
     private func buildUserPrompt(result: AnalysisResult, baby: Baby) -> String {
-        let cal = Calendar.current
-        let ageMonths = cal.dateComponents([.month], from: baby.birthDate, to: Date()).month ?? 0
+        let ageMonths = baby.ageInMonths()
         let periodDays = result.period.daysCount
 
         // 최근 7일 평균 계산

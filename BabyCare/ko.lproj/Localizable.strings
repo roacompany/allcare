@@ -159,10 +159,6 @@
 "vaccination.sideEffect.severity.moderate" = "중등도";
 "vaccination.sideEffect.severity.severe" = "심각";
 
-/* Vaccination — Error */
-"vaccination.error.title" = "오류";
-"vaccination.error.confirm" = "확인";
-
 /* Diary — Navigation & Empty State */
 "diary.nav.title" = "일기";
 "diary.empty.title" = "일기 없음";

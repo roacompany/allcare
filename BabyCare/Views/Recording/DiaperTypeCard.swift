@@ -75,7 +75,7 @@ struct DiaperTypeCard: View {
 }
 
 #Preview {
-    DiaperRecordView()
+    DiaperRecordView(selectedDiaperType: .constant(.diaperWet))
         .environment(ActivityViewModel())
         .environment(BabyViewModel())
         .environment(AuthViewModel())

@@ -1,6 +1,24 @@
 import FirebaseFirestore
 import Foundation
 
+/// HealthViewModel 이 의존하는 접종 · 발달 · 병원 기록 R/W narrow protocol (ISP).
+protocol HealthFirestoreProviding: Sendable {
+    /// nil = 모른다 — 망이 없고 이 기기에 받아 둔 것도 없다. 「하나도 없다」(빈 목록)와 다르다.
+    func fetchVaccinations(userId: String, babyId: String) async throws -> [Vaccination]?
+    func saveVaccination(_ vaccination: Vaccination, userId: String) async throws
+    func saveVaccinations(_ vaccinations: [Vaccination], userId: String) async throws
+    /// nil = 모른다(위와 같다).
+    func fetchMilestones(userId: String, babyId: String) async throws -> [Milestone]?
+    func saveMilestone(_ milestone: Milestone, userId: String) async throws
+    func saveMilestones(_ milestones: [Milestone], userId: String) async throws
+    func fetchHospitalVisits(userId: String, babyId: String) async throws -> [HospitalVisit]
+    func saveHospitalVisit(_ visit: HospitalVisit, userId: String) async throws
+    /// 서버 답을 기다린다(거부와 `.timedOut` 을 던진다).
+    func deleteHospitalVisit(_ visitId: String, userId: String, babyId: String) async throws
+}
+
+extension FirestoreService: HealthFirestoreProviding {}
+
 extension FirestoreService {
         // MARK: - Vaccination
 
@@ -25,10 +43,10 @@ extension FirestoreService {
                 .document(vax.id)
             try batch.setData(from: vax, forDocument: ref)
         }
-        try await batch.commit()
+        try await commitConfirmed(batch)
     }
 
-    func fetchVaccinations(userId: String, babyId: String) async throws -> [Vaccination] {
+    func fetchVaccinations(userId: String, babyId: String) async throws -> [Vaccination]? {
         let snapshot = try await db.collection(FirestoreCollections.users)
             .document(userId)
             .collection(FirestoreCollections.babies)
@@ -36,7 +54,7 @@ extension FirestoreService {
             .collection(FirestoreCollections.vaccinations)
             .order(by: "scheduledDate", descending: false)
             .getDocuments()
-        return decodeDocuments(snapshot.documents, as: Vaccination.self)
+        return known(snapshot, as: Vaccination.self)
     }
 
     // MARK: - Milestone
@@ -62,10 +80,10 @@ extension FirestoreService {
                 .document(ms.id)
             try batch.setData(from: ms, forDocument: ref)
         }
-        try await batch.commit()
+        try await commitConfirmed(batch)
     }
 
-    func fetchMilestones(userId: String, babyId: String) async throws -> [Milestone] {
+    func fetchMilestones(userId: String, babyId: String) async throws -> [Milestone]? {
         let snapshot = try await db.collection(FirestoreCollections.users)
             .document(userId)
             .collection(FirestoreCollections.babies)
@@ -73,7 +91,12 @@ extension FirestoreService {
             .collection(FirestoreCollections.milestones)
             .order(by: "expectedAgeMonths", descending: false)
             .getDocuments()
-        return decodeDocuments(snapshot.documents, as: Milestone.self)
+        return known(snapshot, as: Milestone.self)
+    }
+
+    /// 망이 없으면 이 기기에 받아 둔 것만 온다 — 그것마저 없으면 「하나도 없다」가 아니라 모르는 것이다(nil).
+    private func known<T: Decodable>(_ snapshot: QuerySnapshot, as type: T.Type) -> [T]? {
+        snapshot.isEmpty && snapshot.metadata.isFromCache ? nil : decodeDocuments(snapshot.documents, as: type)
     }
 
     // MARK: - Hospital Visit
@@ -100,13 +123,14 @@ extension FirestoreService {
     }
 
     func deleteHospitalVisit(_ visitId: String, userId: String, babyId: String) async throws {
-        try await db.collection(FirestoreCollections.users)
-            .document(userId)
-            .collection(FirestoreCollections.babies)
-            .document(babyId)
-            .collection(FirestoreCollections.hospitalVisits)
-            .document(visitId)
-            .delete()
+        try await deleteConfirmed(
+            db.collection(FirestoreCollections.users)
+                .document(userId)
+                .collection(FirestoreCollections.babies)
+                .document(babyId)
+                .collection(FirestoreCollections.hospitalVisits)
+                .document(visitId)
+        )
     }
 
     // MARK: - Hospital Visit

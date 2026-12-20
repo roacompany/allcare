@@ -10,6 +10,7 @@ struct ContentView: View {
     @Environment(AnnouncementViewModel.self) private var announcementVM
     @Environment(PregnancyViewModel.self) private var pregnancyVM
     @Environment(HealthViewModel.self) private var healthVM
+    @Environment(CalendarViewModel.self) private var calendarVM
     @State private var selectedTab: Int = {
         if let tabArg = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("UI_TESTING_TAB=") }),
            let tab = Int(tabArg.replacingOccurrences(of: "UI_TESTING_TAB=", with: "")) {
@@ -125,10 +126,7 @@ struct ContentView: View {
                 await FirestoreService.shared.updateLastAccessedAt(userId: userId)
             }
         }
-        .onChange(of: babyVM.selectedBaby?.id) { _, _ in
-            // 시리는 앱 화면 없이 도는 별도 진입점 — 어디에 기록할지를 App Group 에 남긴다.
-            babyVM.publishSiriContext(currentUserId: authVM.currentUserId)
-        }
+        .onChange(of: babyVM.selectedBaby) { _, _ in followSelectedBaby() }
         .onChange(of: pregnancyVM.pendingOrphan) { _, orphan in
             // DP-4: pending 1개 orphan 감지 시 모달 표시.
             // babyVM.hasInitialLoad guard: 로딩 경쟁 방지.
@@ -159,6 +157,7 @@ struct ContentView: View {
             if newPhase == .active {
                 // 앱 밖에서(시리 「잠들었어」·「깼어」) 켜고 끈 타이머를 따라간다 — 기억하는 곳이 정본
                 activityVM.syncRunningTimerFromStore()
+                calendarVM.followToday()
                 presentAutoReviewIfClean()
                 scheduleWeeklyInsightIfNeeded()
                 // 백그라운드에서 돌아올 때 pending orphan 재체크 (PLAN P2-2)
@@ -199,17 +198,19 @@ struct ContentView: View {
                 ProductDetailView(product: product)
             }
         }
-        .alert("다음 투약 알림", isPresented: Binding(
-            get: { activityVM.medicationPromptPending },
-            set: { if !$0 { activityVM.dismissMedicationPrompt() } }
-        )) {
-            Button("알림 켜기") {
-                activityVM.enableMedicationReminder(babyName: babyVM.selectedBaby?.name ?? "아기")
-            }
-            Button("나중에", role: .cancel) {}
-        } message: {
-            Text("다음 투약 시간에 알림을 받을까요? 설정 > 알림에서 언제든 바꿀 수 있어요.")
-        }
+        .medicationQuestion(activityVM, babyName: babyVM.selectedBaby?.name, isOnTop: !activityVM.isRecordingWindowOpen)
+    }
+
+    // MARK: - 고른 아기
+
+    /// 고른 아기가 정해지거나 바뀌었다(이름 · 생일을 고친 때도) — 어느 화면에서 바꿨든 여기서 한 번에 따라간다.
+    private func followSelectedBaby() {
+        // 시리는 앱 화면 없이 도는 별도 진입점 — 어디에 기록할지를 App Group 에 남긴다.
+        babyVM.publishSiriContext(currentUserId: authVM.currentUserId)
+        guard let baby = babyVM.selectedBaby, let userId = babyVM.resolvedUserId(auth: authVM) else { return }
+        healthVM.loadAll(userId: userId, baby: baby)
+        calendarVM.show(babyId: baby.id)
+        activityVM.loadTodayActivities(userId: userId, baby: baby)
     }
 
     // MARK: - App Review Prompt (초크포인트)
@@ -331,6 +332,7 @@ struct ContentView: View {
 
         switch destination {
         case .record, .recordCategory:
+            guard !AppState.shared.isTypingInWindow else { return }   // 쓰던 창을 그대로 보인다
             // 위젯의 수유·수면·기저귀 단추는 그 칸으로 연다(칸 없는 「기록」은 기본 칸)
             initialRecordingCategory = destination.recordingCategory
             showRecording = true
@@ -352,7 +354,7 @@ struct ContentView: View {
             }
             Task {
                 await activityVM.quickSave(userId: dataUserId, currentUserId: currentUserId, babyId: baby.id, type: activityType)
-                activityVM.syncWidgetData(babyName: baby.name, babyAge: baby.ageText)
+                activityVM.syncWidgetData()
             }
         }
     }
@@ -581,7 +583,8 @@ struct ContentView: View {
             }
             .animation(.easeInOut, value: InfoToastCenter.shared.message)
         }
-        .onChange(of: InfoToastCenter.shared.message) { _, newValue in
+        // 첫 아기를 등록하면 이 화면은 안내가 뜬 채로 처음 나온다 — 그때도 2.5초를 센다(initial).
+        .onChange(of: InfoToastCenter.shared.message, initial: true) { _, newValue in
             // 2.5초 후 자동 소거 — 대기 중 새 토스트가 떴으면 유지 (dismiss가 문구 비교로 가드)
             guard let shown = newValue else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {

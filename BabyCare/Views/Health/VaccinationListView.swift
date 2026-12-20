@@ -250,14 +250,7 @@ struct VaccinationListView: View {
                 }
             }
         }
-        .alert(NSLocalizedString("vaccination.error.title", comment: ""), isPresented: Binding(
-            get: { healthVM.errorMessage != nil },
-            set: { if !$0 { healthVM.errorMessage = nil } }
-        )) {
-            Button(NSLocalizedString("vaccination.error.confirm", comment: "")) { healthVM.errorMessage = nil }
-        } message: {
-            Text(healthVM.errorMessage ?? "")
-        }
+        .failureAlert(Bindable(healthVM).errorMessage)
     }
 }
 

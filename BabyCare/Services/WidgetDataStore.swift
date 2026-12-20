@@ -41,6 +41,7 @@ enum WidgetDataStore {
     // MARK: - Keys
 
     enum Keys {
+        static let babyId = "widget_babyId"
         static let babyName = "widget_babyName"
         static let babyAge = "widget_babyAge"
         static let lastFeedingTime = "widget_lastFeedingTime"
@@ -57,13 +58,17 @@ enum WidgetDataStore {
         static let lastSleepDuration = "widget_lastSleepDuration"
         // Phase 2 — 위젯 강화
         static let nextFeedingEstimate = "widget_nextFeedingEstimate"
+        /// 옛 판이 누구 것인지 안 적고 하나만 두던 성장 값 — 새로 적는 것은 아기마다 따로 둔다.
         static let growthPercentile = "widget_growthPercentile"
+        static func growthPercentile(of babyId: String) -> String { "\(growthPercentile).\(babyId)" }
         static let napPrediction = "widget_napPrediction"
     }
 
     // MARK: - Write (from main app)
 
+    /// 한 아기의 이름과 숫자를 한 벌로 적는다 — 값이 없으면 지운다(앞 아기의 것이 남지 않게).
     static func update(
+        babyId: String,
         babyName: String,
         babyAge: String,
         lastFeeding: Date?,
@@ -78,9 +83,13 @@ enum WidgetDataStore {
         recentActivities: [WidgetActivity] = [],
         lastSleepDuration: String? = nil,
         nextFeedingEstimate: Date? = nil,
-        growthPercentile: WidgetGrowthPercentile? = nil,
         napPrediction: WidgetNapPrediction? = nil
     ) {
+        // 옛 판의 성장 값은 누구 것인지 모른다 — 다른 아기로 바뀌면 버린다
+        if let before = defaults.string(forKey: Keys.babyId), before != babyId {
+            defaults.removeObject(forKey: Keys.growthPercentile)
+        }
+        defaults.set(babyId, forKey: Keys.babyId)
         defaults.set(babyName, forKey: Keys.babyName)
         defaults.set(babyAge, forKey: Keys.babyAge)
         defaults.set(lastFeeding, forKey: Keys.lastFeedingTime)
@@ -100,26 +109,17 @@ enum WidgetDataStore {
         }
 
         // Phase 2 데이터
-        if let estimate = nextFeedingEstimate {
-            defaults.set(estimate, forKey: Keys.nextFeedingEstimate)
-        }
-        if let growth = growthPercentile,
-           let data = try? JSONEncoder().encode(growth) {
-            defaults.set(data, forKey: Keys.growthPercentile)
-        }
-        if let nap = napPrediction,
-           let data = try? JSONEncoder().encode(nap) {
-            defaults.set(data, forKey: Keys.napPrediction)
-        }
+        defaults.set(nextFeedingEstimate, forKey: Keys.nextFeedingEstimate)
+        defaults.set(napPrediction.flatMap { try? JSONEncoder().encode($0) }, forKey: Keys.napPrediction)
 
         // 위젯 즉시 갱신
         WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// 성장 백분위만 독립 업데이트 (GrowthViewModel save 시 호출).
-    static func updateGrowthPercentile(_ percentile: WidgetGrowthPercentile) {
+    static func updateGrowthPercentile(_ percentile: WidgetGrowthPercentile, babyId: String) {
         if let data = try? JSONEncoder().encode(percentile) {
-            defaults.set(data, forKey: Keys.growthPercentile)
+            defaults.set(data, forKey: Keys.growthPercentile(of: babyId))
         }
         WidgetCenter.shared.reloadAllTimelines()
     }
@@ -197,8 +197,14 @@ enum WidgetDataStore {
 
     // MARK: - Phase 2 Read
 
+    /// 지금 위젯에 보이는 아기의 성장 값.
     static var growthPercentile: WidgetGrowthPercentile? {
-        guard let data = defaults.data(forKey: Keys.growthPercentile) else { return nil }
+        growthPercentile(of: defaults.string(forKey: Keys.babyId))
+    }
+
+    static func growthPercentile(of babyId: String?) -> WidgetGrowthPercentile? {
+        let own = babyId.flatMap { defaults.data(forKey: Keys.growthPercentile(of: $0)) }
+        guard let data = own ?? defaults.data(forKey: Keys.growthPercentile) else { return nil }
         return try? JSONDecoder().decode(WidgetGrowthPercentile.self, from: data)
     }
 

@@ -18,6 +18,9 @@ enum AIService {
         let content: [ContentBlock]
     }
 
+    /// 시험에서 대역으로 바꾼다.
+    typealias Ask = @Sendable (_ messages: [Message], _ systemPrompt: String, _ apiKey: String) async throws -> String
+
     static func ask(
         messages: [Message],
         systemPrompt: String,

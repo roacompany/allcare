@@ -8,100 +8,104 @@ struct ProductListView: View {
 
     @State private var safariURL: URL?
     @State private var showSafari = false
+    /// 「삭제」를 눌렀다 — 지울지 묻는 중.
+    @State private var deletingProduct: BabyProduct?
+    /// 지우지 못한 까닭.
+    @State private var failureReason: String?
 
     private var babyAgeMonths: Int {
         guard let baby = babyVM.selectedBaby else { return 0 }
-        return Calendar.current.dateComponents([.month], from: baby.birthDate, to: Date()).month ?? 0
+        return baby.ageInMonths()
     }
 
     var body: some View {
         @Bindable var vm = productVM
 
-        NavigationStack {
-            VStack(spacing: 0) {
-                // Search
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                    TextField("용품 검색", text: $vm.searchText)
-                }
-                .padding(10)
-                .background(.regularMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .padding(.horizontal)
-                .padding(.top, 8)
+        VStack(spacing: 0) {
+            // Search
+            HStack {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("용품 검색", text: $vm.searchText)
+            }
+            .padding(10)
+            .background(.regularMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal)
+            .padding(.top, 8)
 
-                // Category filter
-                categoryFilter
+            // Category filter
+            categoryFilter
 
-                // Alerts banner
-                let reorderAlerts = purchaseVM.productsNeedingReorder(from: productVM.activeProducts)
-                if !productVM.lowStockProducts.isEmpty || !productVM.expiringSoonProducts.isEmpty || !reorderAlerts.isEmpty {
-                    alertsBanner
-                }
+            // Alerts banner
+            let reorderAlerts = purchaseVM.productsNeedingReorder(from: productVM.activeProducts)
+            if !productVM.lowStockProducts.isEmpty || !productVM.expiringSoonProducts.isEmpty || !reorderAlerts.isEmpty {
+                alertsBanner
+            }
 
-                // Product list
-                if productVM.filteredProducts.isEmpty && !productVM.isLoading {
-                    ScrollView {
-                        VStack(spacing: 20) {
-                            EmptyStateView(
-                                icon: "bag.fill",
-                                title: "등록된 용품 없음",
-                                message: "아기 용품을 등록하고 관리해보세요",
-                                actionTitle: "용품 추가"
-                            ) {
-                                productVM.showAddProduct = true
-                            }
-                            .padding(.top, 40)
-
-                            recommendationSection
-                            popularSection
+            // Product list
+            if productVM.filteredProducts.isEmpty && !productVM.isLoading {
+                ScrollView {
+                    VStack(spacing: 20) {
+                        EmptyStateView(
+                            icon: "bag.fill",
+                            title: "등록된 용품 없음",
+                            message: "아기 용품을 등록하고 관리해보세요",
+                            actionTitle: "용품 추가"
+                        ) {
+                            productVM.showAddProduct = true
                         }
-                    }
-                } else {
-                    productList
-                }
-            }
-            .navigationTitle("용품 관리")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        AnalyticsService.shared.trackEvent(AnalyticsEvents.productView, parameters: [AnalyticsParams.actionType: "add"])
-                        productVM.showAddProduct = true
-                    } label: {
-                        Image(systemName: "plus")
+                        .padding(.top, 40)
+
+                        recommendationSection
+                        popularSection
                     }
                 }
-                ToolbarItem(placement: .secondaryAction) {
-                    NavigationLink {
-                        ProductStatsView()
-                    } label: {
-                        Label("지출 통계", systemImage: "chart.pie.fill")
-                    }
-                }
-                ToolbarItem(placement: .secondaryAction) {
-                    NavigationLink {
-                        PurchaseHistoryView()
-                    } label: {
-                        Label("구매 분석", systemImage: "chart.bar.xaxis")
-                    }
-                }
+            } else {
+                productList
             }
-            .sheet(isPresented: $vm.showAddProduct) {
-                AddProductView()
-            }
-            .sheet(isPresented: $showSafari) {
-                if let url = safariURL {
-                    SafariView(url: url).ignoresSafeArea()
+        }
+        .navigationTitle("용품 관리")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    AnalyticsService.shared.trackEvent(AnalyticsEvents.productView, parameters: [AnalyticsParams.actionType: "add"])
+                    productVM.showAddProduct = true
+                } label: {
+                    Image(systemName: "plus")
                 }
             }
-            .onAppear {
-                AnalyticsService.shared.trackScreen(AnalyticsScreens.productList)
+            ToolbarItem(placement: .secondaryAction) {
+                NavigationLink {
+                    ProductStatsView()
+                } label: {
+                    Label("지출 통계", systemImage: "chart.pie.fill")
+                }
             }
-            .task {
-                guard let userId = authVM.currentUserId else { return }
-                await productVM.loadProducts(userId: userId)
+            ToolbarItem(placement: .secondaryAction) {
+                NavigationLink {
+                    PurchaseHistoryView()
+                } label: {
+                    Label("구매 분석", systemImage: "chart.bar.xaxis")
+                }
             }
+        }
+        .sheet(isPresented: $vm.showAddProduct) {
+            AddProductView()
+        }
+        .sheet(isPresented: $showSafari) {
+            if let url = safariURL {
+                SafariView(url: url).ignoresSafeArea()
+            }
+        }
+        .deleteQuestion($deletingProduct, text: DeleteQuestion.product, onDelete: delete)
+        .failureAlert($failureReason)
+        .onAppear {
+            AnalyticsService.shared.trackScreen(AnalyticsScreens.productList)
+        }
+        .task {
+            guard let userId = authVM.currentUserId else { return }
+            await productVM.loadProducts(userId: userId)
         }
     }
 
@@ -243,44 +247,13 @@ struct ProductListView: View {
         List {
             if !productVM.activeProducts.isEmpty {
                 Section("사용 중 (\(productVM.activeProducts.count))") {
-                    ForEach(productVM.activeProducts) { product in
-                        NavigationLink {
-                            ProductDetailView(product: product)
-                        } label: {
-                            ProductRowView(product: product)
-                        }
-                    }
-                    .onDelete { indexSet in
-                        Task {
-                            guard let userId = authVM.currentUserId else { return }
-                            for index in indexSet {
-                                await productVM.deleteProduct(
-                                    productVM.activeProducts[index], userId: userId
-                                )
-                            }
-                        }
-                    }
+                    ForEach(productVM.activeProducts) { productLink($0) }
                 }
             }
 
             if !productVM.inactiveProducts.isEmpty {
                 Section("사용 완료 (\(productVM.inactiveProducts.count))") {
-                    ForEach(productVM.inactiveProducts) { product in
-                        NavigationLink {
-                            ProductDetailView(product: product)
-                        } label: {
-                            ProductRowView(product: product)
-                        }
-                    }
-                    .onDelete { indexSet in
-                        Task {
-                            guard let userId = authVM.currentUserId else { return }
-                            for index in indexSet {
-                                let product = productVM.inactiveProducts[index]
-                                await productVM.deleteProduct(product, userId: userId)
-                            }
-                        }
-                    }
+                    ForEach(productVM.inactiveProducts) { productLink($0) }
                 }
             }
 
@@ -305,5 +278,21 @@ struct ProductListView: View {
             }
         }
         .listStyle(.insetGrouped)
+    }
+
+    private func productLink(_ product: BabyProduct) -> some View {
+        NavigationLink {
+            ProductDetailView(product: product)
+        } label: {
+            ProductRowView(product: product)
+        }
+        .swipeToDelete { deletingProduct = product }
+    }
+
+    private func delete(_ product: BabyProduct) {
+        guard let userId = authVM.currentUserId else { return }
+        Task {
+            if let reason = await productVM.deleteProduct(product, userId: userId) { failureReason = reason }
+        }
     }
 }

@@ -1,6 +1,16 @@
 import FirebaseFirestore
 import Foundation
 
+/// GrowthViewModel 이 의존하는 성장 기록 R/W narrow protocol (ISP).
+protocol GrowthFirestoreProviding: Sendable {
+    func saveGrowthRecord(_ record: GrowthRecord, userId: String) async throws
+    func fetchGrowthRecords(userId: String, babyId: String) async throws -> [GrowthRecord]
+    func updateGrowthRecord(_ record: GrowthRecord, userId: String) async throws
+    func deleteGrowthRecord(_ recordId: String, userId: String, babyId: String) async throws
+}
+
+extension FirestoreService: GrowthFirestoreProviding {}
+
 extension FirestoreService {
         // MARK: - Growth
 

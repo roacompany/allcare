@@ -31,7 +31,7 @@ enum SiriRecordPlanner {
         case .ready(let ownerUserId, let babyId, let babyName):
             if let missing = request.missingRequiredPrompt { return .needs(missing) }
 
-            switch ActivityDraftBuilder.build(request.draft(babyId: babyId, at: now)) {
+            switch ActivityDraftBuilder.build(request.draft(babyId: babyId, at: now), now: now) {
             case .failure(let error):
                 return .invalid(error.message)
             case .success(let activity):

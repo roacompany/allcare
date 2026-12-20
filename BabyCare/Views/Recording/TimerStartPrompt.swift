@@ -64,7 +64,10 @@ struct TimerStartPrompt: Identifiable, Equatable {
             if running.type == .feedingBottle {
                 return "\(runningName)는 양을 넣어야 저장돼요. \(runningName) 기록에서 양을 넣어 먼저 저장해 주세요."
             }
-            return "24시간이 넘어 그대로는 저장되지 않아요. \(runningName) 기록에서 시간을 고쳐 먼저 저장해 주세요."
+            // 남는 까닭은 둘 — 하루를 넘겼거나, 시작을 방금으로 고쳐 잰 것이 1분이 안 됐다
+            let isTooLong = now.timeIntervalSince(running.startedAt) > AppConstants.secondsPerDay
+            return "\(isTooLong ? "24시간이 넘어" : "1분이 안 돼") 그대로는 저장되지 않아요. "
+                + "\(runningName) 기록에서 시간을 고쳐 먼저 저장해 주세요."
         }
     }
 

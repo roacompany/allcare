@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor @Observable
-final class AnnouncementViewModel {
+final class AnnouncementViewModel: UserScoped {
     var announcements: [Announcement] = []
     var isLoading = false
     var errorMessage: String?
@@ -10,7 +10,7 @@ final class AnnouncementViewModel {
     /// Notification post 방식은 설정 탭 미마운트 시 유실 — 플래그+onAppear/onChange 소비로 레이스 회피.
     var pendingOpenFromPush = false
 
-    /// 공지 읽음 상태 저장 키 (기기 전역). 계정 전환 시 AppState.resetUserScopedState 에서 제거(잔존 방지).
+    /// 공지 읽음 상태 저장 키 (기기 전역) — 로그아웃하면 `reset()` 이 지운다.
     static let readStorageKey = "readAnnouncementIds"
 
     private let firestoreService = FirestoreService.shared
@@ -29,6 +29,14 @@ final class AnnouncementViewModel {
     }
 
     // MARK: - Actions
+
+    func reset() {
+        announcements = []
+        allAnnouncements = []
+        pendingOpenFromPush = false
+        errorMessage = nil
+        UserDefaults.standard.removeObject(forKey: readKey)
+    }
 
     func loadAnnouncements() async {
         isLoading = true

@@ -59,13 +59,7 @@ extension DashboardView {
                                         Label("시간 수정", systemImage: "pencil")
                                     }
                                 }
-                                Button(role: .destructive) {
-                                    Task {
-                                        guard let currentUserId = authVM.currentUserId else { return }
-                                        let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
-                                        await activityVM.deleteActivity(activity, userId: dataUserId)
-                                    }
-                                } label: {
+                                Button(role: .destructive) { deletingActivity = activity } label: {
                                     Label("삭제", systemImage: "trash")
                                 }
                             }

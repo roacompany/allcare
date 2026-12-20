@@ -1,11 +1,26 @@
 import FirebaseFirestore
 import Foundation
 
+/// 아기 목록 화면이 쓰는 저장소 — 시험에서 대역으로 바꾼다.
+protocol BabyFirestoreProviding: Sendable {
+    func fetchBabies(userId: String) async throws -> [Baby]
+    func fetchBaby(userId: String, babyId: String) async throws -> Baby?
+    func fetchSharedAccess(userId: String) async throws -> [SharedBabyAccess]
+    func removeSharedAccess(accessId: String, userId: String) async throws
+    func createBaby(_ baby: Baby, userId: String) async throws
+    func updateBaby(_ baby: Baby, userId: String) async throws
+    func updateBabyPhoto(_ url: String, babyId: String, userId: String) async throws
+    func deleteBaby(_ babyId: String, userId: String) async throws
+}
+
+extension FirestoreService: BabyFirestoreProviding {}
+
 extension FirestoreService {
         // MARK: - Baby
 
     /// 신규 아기 생성 — WriteBatch로 baby 문서 + users/{uid}.babyCount +1 원자화.
     /// admin 데이터 정확성을 위한 denormalized counter (admin은 N+1 회피용으로 읽음).
+    /// 망이 끊겨 있으면 15초 뒤 `.timedOut` — 쓰기는 기기에 남아 연결되면 들어간다(실패가 아니다).
     func createBaby(_ baby: Baby, userId: String) async throws {
         let userRef = db.collection(FirestoreCollections.users).document(userId)
         let babyRef = userRef
@@ -19,7 +34,7 @@ extension FirestoreService {
             forDocument: userRef,
             merge: true
         )
-        try await batch.commit()
+        try await Self.awaitServerConfirmation { done in batch.commit(completion: done) }
     }
 
     /// 기존 아기 정보 업데이트 — babyCount 변동 없음.
@@ -29,6 +44,14 @@ extension FirestoreService {
             .collection(FirestoreCollections.babies)
             .document(baby.id)
         try ref.setData(from: baby, merge: true)
+    }
+
+    /// 사진 주소만 고친다 — 사진이 올라가는 사이 고친 이름 · 생일을 옛 값으로 덮지 않는다.
+    func updateBabyPhoto(_ url: String, babyId: String, userId: String) async throws {
+        try await updateDataConfirmed(["photoURL": url], at: db.collection(FirestoreCollections.users)
+            .document(userId)
+            .collection(FirestoreCollections.babies)
+            .document(babyId))
     }
 
     func fetchBabies(userId: String) async throws -> [Baby] {

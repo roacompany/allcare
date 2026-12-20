@@ -121,7 +121,7 @@ extension GrowthView {
                     Button("저장") {
                         Task { await saveNewRecord() }
                     }
-                    .disabled(weight.isEmpty && height.isEmpty && headCircumference.isEmpty)
+                    .disabled(growthVM.isSaving || (weight.isEmpty && height.isEmpty && headCircumference.isEmpty))
                 }
             }
         }
@@ -188,7 +188,7 @@ extension GrowthView {
                     Button("저장") {
                         Task { await updateRecord(record) }
                     }
-                    .disabled(weight.isEmpty && height.isEmpty && headCircumference.isEmpty)
+                    .disabled(growthVM.isSaving || (weight.isEmpty && height.isEmpty && headCircumference.isEmpty))
                 }
             }
             // 확인 창은 수정 창 위에 떠야 한다(뒤 화면에 두면 시트에 가려 안 뜬다)

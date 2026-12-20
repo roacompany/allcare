@@ -7,6 +7,9 @@ struct HospitalVisitListView: View {
     @State private var showAddSheet = false
     @State private var selectedVisit: HospitalVisit?
     @State private var reportVisit: HospitalVisit?
+    /// 「삭제」를 눌렀다 — 지울지 묻는 중.
+    @State private var deletingVisit: HospitalVisit?
+    @State private var failureReason: String?
 
     @State private var reportVM = HospitalReportViewModel()
     @State private var savedMessage: String?
@@ -36,7 +39,9 @@ struct HospitalVisitListView: View {
     private func deleteVisit(_ visit: HospitalVisit) {
         guard let currentUserId = authVM.currentUserId else { return }
         let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
-        Task { await healthVM.deleteHospitalVisit(visit, userId: dataUserId) }
+        Task {
+            if let reason = await healthVM.deleteHospitalVisit(visit, userId: dataUserId) { failureReason = reason }
+        }
     }
 
     private var totalCost: Int {
@@ -100,14 +105,9 @@ struct HospitalVisitListView: View {
                 deleteVisit(visit)
             }
         }
-        .alert("오류", isPresented: Binding(
-            get: { healthVM.errorMessage != nil },
-            set: { if !$0 { healthVM.errorMessage = nil } }
-        )) {
-            Button("확인") { healthVM.errorMessage = nil }
-        } message: {
-            Text(healthVM.errorMessage ?? "")
-        }
+        .deleteQuestion($deletingVisit, text: DeleteQuestion.hospitalVisit, onDelete: deleteVisit)
+        .failureAlert($failureReason)
+        .failureAlert(Bindable(healthVM).errorMessage)
         .sheet(item: $reportVisit) { visit in
             HospitalReportSheet(
                 visit: visit,
@@ -123,22 +123,7 @@ struct HospitalVisitListView: View {
     private var upcomingSection: some View {
         if !healthVM.upcomingVisits.isEmpty {
             Section("예정된 방문") {
-                ForEach(healthVM.upcomingVisits) { visit in
-                    HospitalVisitRow(visit: visit)
-                        .contentShape(Rectangle())
-                        .onTapGesture { selectedVisit = visit }
-                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                            Button { startReport(for: visit) } label: {
-                                Label("AI 리포트", systemImage: "brain.fill")
-                            }
-                            .tint(.purple)
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) { deleteVisit(visit) } label: {
-                                Label("삭제", systemImage: "trash")
-                            }
-                        }
-                }
+                ForEach(healthVM.upcomingVisits) { visitRow($0) }
             }
         }
     }
@@ -147,29 +132,27 @@ struct HospitalVisitListView: View {
     private var pastSection: some View {
         if !healthVM.pastVisits.isEmpty {
             Section("지난 기록") {
-                ForEach(healthVM.pastVisits) { visit in
-                    HospitalVisitRow(visit: visit)
-                        .contentShape(Rectangle())
-                        .onTapGesture { selectedVisit = visit }
-                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                            Button { startReport(for: visit) } label: {
-                                Label("AI 리포트", systemImage: "brain.fill")
-                            }
-                            .tint(.purple)
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) { deleteVisit(visit) } label: {
-                                Label("삭제", systemImage: "trash")
-                            }
-                        }
-                }
+                ForEach(healthVM.pastVisits) { visitRow($0) }
             }
         }
     }
 
+    private func visitRow(_ visit: HospitalVisit) -> some View {
+        HospitalVisitRow(visit: visit)
+            .contentShape(Rectangle())
+            .onTapGesture { selectedVisit = visit }
+            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                Button { startReport(for: visit) } label: {
+                    Label("AI 리포트", systemImage: "brain.fill")
+                }
+                .tint(.purple)
+            }
+            .swipeToDelete { deletingVisit = visit }
+    }
+
     private func startReport(for visit: HospitalVisit) {
         guard !reportVM.state.isLoading else { return }
-        reportVM.reset()
+        reportVM.clearReport()
         // 체크리스트·PDF 생성에 필요한 데이터 주입 (vaccinations은 healthVM에서 전달)
         reportVM.vaccinations = healthVM.vaccinations
         reportVisit = visit

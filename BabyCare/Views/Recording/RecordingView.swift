@@ -30,6 +30,7 @@ struct RecordingView: View {
         if let initialType, initialType.category == .feeding {
             _selectedFeedingType = State(initialValue: initialType)
         }
+        _selectedHealthType = State(initialValue: .init(opening: initialType))
         if let category = initialType?.category ?? initialCategory, CategoryTabBar.tabs.contains(category) {
             _selectedCategory = State(initialValue: category)
         }
@@ -40,8 +41,11 @@ struct RecordingView: View {
 
     // Selected feeding sub-type (defaults to breast)
     @State private var selectedFeedingType: Activity.ActivityType = .feedingBreast
+    @State private var selectedDiaperType: Activity.ActivityType = .diaperWet
+    @State private var selectedHealthType: HealthRecordView.HealthType
 
-    @State private var showUnsavedDataConfirm = false
+    /// 넣은 것이 있는데 닫으려 한다 — 버릴지 묻는 중.
+    @State private var isAskingToClose = false
     @State private var savedMessage: String?
 
     // 임신 모드 sheet 상태
@@ -50,32 +54,32 @@ struct RecordingView: View {
     @State private var showWeightEntry = false
     @State private var showSymptomMemo = false
 
-    // MARK: - Unsaved data check
+    // MARK: - 닫기 · 탭 옮기기
 
-    private var hasUnsavedData: Bool {
-        !activityVM.temperatureInput.isEmpty
-            || !activityVM.amount.isEmpty
-            || !activityVM.foodName.isEmpty
-            || !activityVM.medicationName.isEmpty
-            || !activityVM.note.isEmpty
-            || !activityVM.foodAmount.isEmpty
-            || !activityVM.medicationDosage.isEmpty
-            || activityVM.isTimeAdjusted   // 「정지」로 잰 시간 · 고친 시각 — 닫으면 버려진다(2026-11-16 검토)
+    private func close() {
+        activityVM.resetForm()
+        isPresented = false
+    }
+
+    /// 도는 타이머 · 고른 날 · 넣던 것은 그대로다. 넣던 것이 없는 탭은 다시 올 때 첫 칸부터 —
+    /// 대변을 저장하고 다시 왔는데 「대변」이 눌려 있으면 소변을 대변으로 적기 쉽다.
+    private func moveTab(from old: Activity.ActivityCategory, to new: Activity.ActivityCategory) {
+        activityVM.moveTab(from: old, to: new)
+        guard activityVM.otherTabs[old] == nil else { return }
+        switch old {
+        case .diaper: selectedDiaperType = .diaperWet
+        case .health: selectedHealthType = .init(opening: initialType)
+        case .feeding, .sleep, .pumping, .unknown: break
+        }
     }
 
     // MARK: - Save success handler
 
     private func handleSaved() {
         AnalyticsService.shared.trackEvent(AnalyticsEvents.recordSave, parameters: [AnalyticsParams.category: selectedCategory.rawValue])
-        // 위젯 데이터 동기화
-        if let baby = babyVM.selectedBaby {
-            activityVM.syncWidgetData(
-                babyName: baby.name,
-                babyAge: baby.ageText
-            )
-        }
-        // 연속 기록: 강제 닫힘 폐기 — 폼만 리셋하고 시트는 유지(수유→기저귀→수면 연달아 기록).
-        activityVM.resetForm()
+        activityVM.syncWidgetData()
+        // 연속 기록: 창은 그대로 둔다(수유→기저귀→수면 연달아 기록). 칸은 저장할 때 이미 비웠다 —
+        // 여기서 또 비우면 그사이 새로 넣은 것이 지워진다.
         withAnimation {
             savedMessage = "저장됐어요 · 이어서 기록할 수 있어요"
         }
@@ -254,17 +258,19 @@ struct RecordingView: View {
     private var babyRecordingContent: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                // ── 고른 날 (캘린더에서 지난 날로 열었을 때) ──────────────
+                if let dayText = activityVM.recordingDayText {
+                    Text(dayText)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 4)
+                        .accessibilityIdentifier("recording.day")
+                }
 
                 // ── Category tab bar ───────────────────────────────────────
-                CategoryTabBar(
-                    selected: $selectedCategory,
-                    onChange: { _ in
-                        // 탭을 옮겨도 도는 타이머는 그대로 — 끄면 잰 시간이 사라졌다(2026-11-16 점검). 입력 칸만 비운다.
-                        activityVM.resetForm()
-                    }
-                )
-                .padding(.horizontal)
-                .padding(.top, 8)
+                CategoryTabBar(selected: $selectedCategory, onChange: moveTab)
+                    .padding(.horizontal)
+                    .padding(.top, 8)
 
                 // ── Sub-type picker (feeding only) ─────────────────────────
                 if selectedCategory == .feeding {
@@ -287,9 +293,9 @@ struct RecordingView: View {
                     case .sleep:
                         SleepRecordView(onSaved: { handleSaved() })
                     case .diaper:
-                        DiaperRecordView(onSaved: { handleSaved() })
+                        DiaperRecordView(selectedDiaperType: $selectedDiaperType, onSaved: { handleSaved() })
                     case .health:
-                        HealthRecordView(initialType: initialType, onSaved: { handleSaved() })
+                        HealthRecordView(selectedHealthType: $selectedHealthType, onSaved: { handleSaved() })
                     case .pumping:
                         EmptyView()   // 유축은 풀폼 미진입(탭바 4-리터럴), exhaustive 컴파일 만족용
                     case .unknown:
@@ -306,12 +312,7 @@ struct RecordingView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("닫기") {
                         // 도는 타이머는 닫아도 그대로 — 아래 배너에서 이어지고 ■ 로 저장된다(전엔 「지금 저장」이나 「버리기」를 골라야 했다).
-                        if hasUnsavedData {
-                            showUnsavedDataConfirm = true
-                        } else {
-                            activityVM.resetForm()
-                            isPresented = false
-                        }
+                        if activityVM.hasUnsavedInput { isAskingToClose = true } else { close() }
                     }
                     .foregroundStyle(.secondary)
                 }
@@ -326,45 +327,23 @@ struct RecordingView: View {
                         .padding(.bottom, 20)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .id(msg)
+                        .allowsHitTesting(false)   // 「저장」을 덮고 있는 동안에도 눌린다
                 }
             }
             .animation(.easeInOut, value: savedMessage)
-            .confirmationDialog(
-                "저장하지 않고 닫을까요?",
-                isPresented: $showUnsavedDataConfirm,
-                titleVisibility: .visible
-            ) {
-                Button("닫기", role: .destructive) {
-                    activityVM.resetForm()
-                    isPresented = false
-                }
-                Button("취소", role: .cancel) {}
-            } message: {
-                Text("입력한 내용이 저장되지 않습니다.")
-            }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
-        // 「정지」로 잰 시간이나 고친 시각이 있으면 쓸어 내려도 닫히지 않는다 — 「닫기」가 물어본다(잰 시간을 말없이 버리지 않게)
-        .interactiveDismissDisabled(activityVM.isTimeAdjusted)
+        .unsavedInputGuard(isAsking: $isAskingToClose, close: close)
         .onAppear {
             AnalyticsService.shared.trackScreen(AnalyticsScreens.recording)
+            activityVM.refreshBaseTime()
             if let initialCategory {
                 selectedCategory = initialCategory
             }
             // Live Activity에 아기 이름 전달
             activityVM.currentBabyName = babyVM.selectedBaby?.name ?? "아기"
-        }
-        .confirmationDialog("중복 기록", isPresented: Bindable(activityVM).showDuplicateWarning, titleVisibility: .visible) {
-            Button("저장") {
-                Task { await activityVM.pendingDuplicateSave?() }
-            }
-            Button("취소", role: .cancel) {
-                activityVM.pendingDuplicateSave = nil
-            }
-        } message: {
-            Text("비슷한 시간에 같은 기록이 있습니다. 저장할까요?")
         }
         .alert("오류", isPresented: Binding(
             get: { activityVM.errorMessage != nil },

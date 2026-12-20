@@ -18,14 +18,20 @@ struct UnifiedRecordSheet: View {
     var onSaved: ((Activity) -> Void)? = nil
 
     @State private var saveFlow = RecordSaveFlow<Activity>()
-    /// 「정지」로 잰 시간·고친 시각이 있는데 닫으려 한다 — 버릴지 묻는 중.
-    @State private var showDiscardConfirm = false
+    @State private var isTimeExpanded = false
+    /// 넣은 것이 있는데 닫으려 한다 — 버릴지 묻는 중.
+    @State private var isAskingToClose = false
+    /// 닫히는 중 — 내려가는 동안 또 눌린 「저장」은 비워진 칸을 저장한다.
+    @State private var isClosing = false
 
     /// 유축 허브 모드 (A안, 2026-08-20 PO 승인) — [유축(생산) | 먹이기(섭취=모유(병))] 한 공간.
     private enum PumpHubMode { case pump, feed }
     @State private var pumpMode: PumpHubMode = .pump
 
     private var isPumpFeedMode: Bool { type == .feedingPumping && pumpMode == .feed }
+
+    /// 저장될 기록 — 유축 창의 「먹이기」는 모유(병) 기록이다(섭취 통계 · 재고 차감 그대로). 시각 칸도 이것을 본다(보이는 시작 = 저장될 시작).
+    private var saveType: Activity.ActivityType { isPumpFeedMode ? .feedingBottle : type }
 
     // 액센트 = Activity 단일 소스(emphasisColor). 허브 '먹이기' 모드는 섭취라 수유 계열 색.
     private var accent: Color {
@@ -42,13 +48,19 @@ struct UnifiedRecordSheet: View {
         }
     }
 
+    /// 타이머 없이 적는 잠에 잔 시간이 없다 — 저장 막대가 시각 칸으로 데려간다.
+    private var missingTime: String? {
+        type == .sleep ? activityVM.missingSleepTime(babyId: babyVM.selectedBaby?.id) : nil
+    }
+
     var body: some View {
         @Bindable var vm = activityVM
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
                     // header 제거 — 내비 제목이 이미 '아기 · 타입'(3중 제목 해소, 2026-08-20 재작업)
-                    TimeAdjustmentSection(accentColor: accent, showEndTime: showEndTime, recordType: type)
+                    TimeAdjustmentSection(accentColor: accent, showEndTime: showEndTime, recordType: saveType,
+                                          expansion: $isTimeExpanded)
                     typeBody(vm: vm)
                     NoteField(note: $vm.note, accentColor: accent)
                         .padding(.horizontal)
@@ -56,21 +68,14 @@ struct UnifiedRecordSheet: View {
                 }
                 .padding(.top, 8)
             }
-            .safeAreaInset(edge: .bottom) {
-                SaveBar(isSaving: saveFlow.isSaving, isEnabled: canSave, color: accent, action: save)
-            }
+            .sleepSaveBar(isSaving: saveFlow.isSaving, isEnabled: canSave, missingTime: missingTime,
+                          isTimeExpanded: $isTimeExpanded, color: accent, save: save)
             .navigationTitle(navTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("닫기") {
-                        // 「정지」로 잰 시간·고친 시각은 닫으면 버려진다 — 묻고 닫는다(기록하기와 같은 창 · 2026-11-16 검토)
-                        if activityVM.isTimeAdjusted {
-                            showDiscardConfirm = true
-                        } else {
-                            activityVM.resetForm()
-                            dismiss()
-                        }
+                        if activityVM.hasUnsavedInput { isAskingToClose = true } else { close() }
                     }
                     .foregroundStyle(.secondary)
                 }
@@ -88,16 +93,13 @@ struct UnifiedRecordSheet: View {
         .presentationDetents([.large])   // 전체 높이로 표시 — 반높이(.medium)면 폼이 잘려 "레이어 안 올라옴"
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
-        .interactiveDismissDisabled(activityVM.isTimeAdjusted)   // 쓸어 내려도 잰 시간을 말없이 버리지 않게
-        .confirmationDialog("저장하지 않고 닫을까요?", isPresented: $showDiscardConfirm, titleVisibility: .visible) {
-            Button("닫기", role: .destructive) {
-                activityVM.resetForm()
-                dismiss()
-            }
-            Button("취소", role: .cancel) {}
-        } message: {
-            Text("입력한 내용이 저장되지 않습니다.")
-        }
+        .unsavedInputGuard(isAsking: $isAskingToClose, close: close)
+    }
+
+    private func close() {
+        isClosing = true
+        activityVM.resetForm()
+        dismiss()
     }
 
     /// 타일 라벨 — 유축(breastMilk 병)은 '유축', 분유는 '분유', 그 외 type.displayName. (RecordTile 단일 소스)
@@ -445,39 +447,15 @@ struct UnifiedRecordSheet: View {
         AnalyticsService.shared.trackScreen(AnalyticsScreens.recording)
         activityVM.currentBabyName = babyVM.selectedBaby?.name ?? "아기"
 
-        if type == .feedingBreast {
-            activityVM.prepareBreastSide(babyId: babyVM.selectedBaby?.id)   // 도는 모유의 방향, 없으면 반대편 제안
-        } else if type == .feedingPumping {
-            activityVM.selectedSide = .both
-        }
-
-        if type == .feedingBottle || type == .feedingPumping, activityVM.amount.isEmpty,
-           let last = RecordPrefillPolicy.lastAmount(
-               type: type,
-               todayActivities: activityVM.todayActivities,
-               recentActivities: activityVM.recentWeekActivities
-           ) {
-            activityVM.amount = last
-        }
-        if type == .feedingBottle {
-            if let contentPreset {
-                activityVM.selectedFeedingContent = contentPreset   // 타일 프리셋(분유/유축)이 히스토리보다 우선
-            } else if let content = RecordPrefillPolicy.lastFeedingContent(
-                todayActivities: activityVM.todayActivities,
-                recentActivities: activityVM.recentWeekActivities
-            ) {
-                activityVM.selectedFeedingContent = content
-            }
-        }
+        activityVM.prefillFeeding(type, babyId: babyVM.selectedBaby?.id, content: contentPreset)
     }
 
     // MARK: - Save (P0 commit 파이프라인)
 
     private func save() {
-        guard let currentUserId = authVM.currentUserId, let baby = babyVM.selectedBaby else { return }
+        guard !isClosing, let currentUserId = authVM.currentUserId, let baby = babyVM.selectedBaby else { return }
         let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
-        // 유축 허브 '먹이기' 모드 = 모유(병) 기록 — 저장 타입은 feedingBottle + breastMilk (섭취 통계·재고 차감 그대로).
-        let saveType: Activity.ActivityType = isPumpFeedMode ? .feedingBottle : type
+        let saveType = saveType   // 저장을 기다리는 동안 창의 모드가 바뀌어도 이 기록이다
         if isPumpFeedMode { activityVM.selectedFeedingContent = .breastMilk }
         saveFlow.begin()
         Task {
@@ -496,8 +474,7 @@ struct UnifiedRecordSheet: View {
 
     private func finishSave(_ activity: Activity) {
         onSaved?(activity)
-        activityVM.resetForm()
-        dismiss()
+        close()
     }
 
     /// 그리드 경로 애널리틱스 계약 보존(dashboardQuickRecord / pumpingRecorded).

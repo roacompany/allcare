@@ -80,7 +80,7 @@ final class TimerRulesTests: XCTestCase {
         XCTAssertEqual(draft.endTime, now)
         XCTAssertEqual(draft.duration, 40 * 60)
         XCTAssertFalse(draft.wasManuallyAdjusted)
-        XCTAssertEqual(TimerRules.stopDecision(for: draft), .save)
+        XCTAssertEqual(TimerRules.stopDecision(for: draft, now: now), .save)
     }
 
     func test_stop_breastAndBath_saveWithMeasuredTime() {
@@ -89,25 +89,25 @@ final class TimerRulesTests: XCTestCase {
             let draft = TimerRules.outsideDraft(for: timer, babyId: mine.babyId, now: now)
             XCTAssertEqual(draft.duration, 12 * 60, "\(type)")
             XCTAssertEqual(draft.startTime, timer.startedAt, "\(type)")
-            XCTAssertEqual(TimerRules.stopDecision(for: draft), .save, "\(type)")
+            XCTAssertEqual(TimerRules.stopDecision(for: draft, now: now), .save, "\(type)")
         }
     }
 
     func test_stop_bottle_opensTheFormInsteadOfInventingAnAmount() {
         let bottle = running(.feedingBottle, minutes: 10, owner: mine)
-        XCTAssertEqual(TimerRules.stopDecision(for: TimerRules.outsideDraft(for: bottle, babyId: mine.babyId, now: now)),
+        XCTAssertEqual(TimerRules.stopDecision(for: TimerRules.outsideDraft(for: bottle, babyId: mine.babyId, now: now), now: now),
                        .openForm)
     }
 
     func test_stop_underOneSecond_discards() {
         let blip = running(.bath, minutes: 0.005, owner: mine)
-        XCTAssertEqual(TimerRules.stopDecision(for: TimerRules.outsideDraft(for: blip, babyId: mine.babyId, now: now)),
+        XCTAssertEqual(TimerRules.stopDecision(for: TimerRules.outsideDraft(for: blip, babyId: mine.babyId, now: now), now: now),
                        .discard)
     }
 
     func test_stop_sleepOver24Hours_opensTheFormToFixTheTime() {
         let forgotten = running(.sleep, minutes: 25 * 60, owner: mine)
-        XCTAssertEqual(TimerRules.stopDecision(for: TimerRules.outsideDraft(for: forgotten, babyId: mine.babyId, now: now)),
+        XCTAssertEqual(TimerRules.stopDecision(for: TimerRules.outsideDraft(for: forgotten, babyId: mine.babyId, now: now), now: now),
                        .openForm)
     }
 
@@ -129,7 +129,7 @@ final class TimerRulesTests: XCTestCase {
         var feeding = running(.feedingBreast, minutes: 12, owner: mine)
         feeding.side = .right
         let draft = TimerRules.outsideDraft(for: feeding, babyId: mine.babyId, now: now)
-        XCTAssertEqual(try? ActivityDraftBuilder.build(draft).get().side, .right)
+        XCTAssertEqual(try? ActivityDraftBuilder.build(draft, now: now).get().side, .right)
     }
 
     func test_store_keepsSideAndLeavesNoStaleSide() {

@@ -10,16 +10,11 @@ struct HealthRecordView: View {
     @Environment(AuthViewModel.self) private var authVM
     @Environment(ProductViewModel.self) private var productVM
 
+    /// 고른 칸 — 기록 창이 들고 있다(탭을 옮겼다 와도 넣던 칸이 그대로).
+    @Binding var selectedHealthType: HealthType
     var onSaved: (() -> Void)? = nil
 
-    @State private var selectedHealthType: HealthType
     @State private var saveFlow = RecordSaveFlow<Void>()
-
-    /// - Parameter initialType: 처음 열 칸 — 도는 목욕 타이머를 배너에서 열면 목욕 칸으로(전엔 늘 체온 칸이라 목욕을 누르면 타이머가 꺼졌다).
-    init(initialType: Activity.ActivityType? = nil, onSaved: (() -> Void)? = nil) {
-        self.onSaved = onSaved
-        _selectedHealthType = State(initialValue: HealthType.allCases.first { $0.activityType == initialType } ?? .temperature)
-    }
 
     // MARK: - Health sub-types
     enum HealthType: String, CaseIterable, Identifiable {
@@ -27,6 +22,11 @@ struct HealthRecordView: View {
         case medication  = "투약"
         case bath        = "목욕"
         var id: String { rawValue }
+
+        /// 처음 열 칸 — 도는 목욕 타이머를 배너에서 열면 목욕, 그 밖에는 체온.
+        init(opening type: Activity.ActivityType?) {
+            self = Self.allCases.first { $0.activityType == type } ?? .temperature
+        }
 
         var icon: String {
             switch self {
@@ -125,36 +125,42 @@ struct HealthRecordView: View {
             .padding(.top, 8)
         }
         .safeAreaInset(edge: .bottom) {
-            SaveBar(isSaving: saveFlow.isSaving, color: accent, action: save)
+            SaveBar(isSaving: saveFlow.isSaving, color: accent, action: { save() })
         }
+        .duplicateQuestion(flow: $saveFlow, onSave: { save(confirmedDuplicate: true) })
         .productPicker(flow: $saveFlow, onSelect: { selected in
             Task {
                 guard let userId = authVM.currentUserId else { return }
                 await productVM.deductFromProduct(selected, userId: userId)
             }
         }, onFinished: { onSaved?() })
+        // 저장이 다 끝난 뒤에 묻는다 — 용품 고르기 창 뒤에서 물으면 그 창이 닫혀 재고가 줄지 않는다
+        .medicationQuestion(activityVM, babyName: babyVM.selectedBaby?.name, isOnTop: !saveFlow.isSaving)
     }
 
     // MARK: - Actions
 
-    private func save() {
+    private func save(confirmedDuplicate: Bool = false) {
         guard let currentUserId = authVM.currentUserId,
               let baby = babyVM.selectedBaby else { return }
         let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
         saveFlow.begin()
         Task {
-            await activityVM.saveActivity(
+            switch await activityVM.saveActivity(
                 userId: dataUserId,
                 currentUserId: currentUserId,
                 babyId: baby.id,
-                type: selectedHealthType.activityType
-            )
-            guard activityVM.errorMessage == nil else {
+                type: selectedHealthType.activityType,
+                confirmedDuplicate: confirmedDuplicate
+            ) {
+            case .needsConfirm:
+                saveFlow.askDuplicate()
+            case .blocked:
                 saveFlow.failed()
-                return
+            case .saved(let saved):
+                let candidates = await productVM.deductStockForActivity(saved.type, userId: currentUserId)
+                if saveFlow.saved((), candidates: candidates) != nil { onSaved?() }
             }
-            let candidates = await productVM.deductStockForActivity(selectedHealthType.activityType, userId: currentUserId)
-            if saveFlow.saved((), candidates: candidates) != nil { onSaved?() }
         }
     }
 }

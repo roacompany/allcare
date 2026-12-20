@@ -6,6 +6,11 @@ struct DiaryView: View {
     @Environment(BabyViewModel.self) private var babyVM
     @Environment(AuthViewModel.self) private var authVM
 
+    /// 「삭제」를 눌렀다 — 지울지 묻는 중.
+    @State private var deletingEntry: DiaryEntry?
+    /// 지우지 못한 까닭.
+    @State private var failureReason: String?
+
     var body: some View {
             Group {
                 if diaryVM.entries.isEmpty && !diaryVM.isLoading {
@@ -15,7 +20,7 @@ struct DiaryView: View {
                         message: NSLocalizedString("diary.empty.message", comment: ""),
                         actionTitle: NSLocalizedString("diary.empty.action", comment: "")
                     ) {
-                        diaryVM.showAddEntry = true
+                        diaryVM.startNewEntry()
                     }
                 } else {
                     List {
@@ -67,17 +72,7 @@ struct DiaryView: View {
                                         diaryVM.startEditing(entry)
                                         diaryVM.showAddEntry = true
                                     }
-                                    .swipeActions(edge: .trailing) {
-                                        Button(role: .destructive) {
-                                            Task {
-                                                guard let userId = babyVM.resolvedUserId(auth: authVM),
-                                                      let babyId = babyVM.selectedBaby?.id else { return }
-                                                await diaryVM.deleteEntry(entry, userId: userId, babyId: babyId)
-                                            }
-                                        } label: {
-                                            Label(NSLocalizedString("diary.action.delete", comment: ""), systemImage: "trash")
-                                        }
-                                    }
+                                    .swipeToDelete { deletingEntry = entry }
                                     .onAppear {
                                         if entry.id == diaryVM.entries.last?.id {
                                             Task {
@@ -114,15 +109,17 @@ struct DiaryView: View {
                     }
 
                     Button {
-                        diaryVM.showAddEntry = true
+                        diaryVM.startNewEntry()
                     } label: {
                         Image(systemName: "plus")
                     }
                 }
             }
-            .sheet(isPresented: Bindable(diaryVM).showAddEntry) {
+            .sheet(isPresented: Bindable(diaryVM).showAddEntry, onDismiss: diaryVM.resetForm) {
                 AddDiaryView()
             }
+            .deleteQuestion($deletingEntry, text: DeleteQuestion.diary, onDelete: delete)
+            .failureAlert($failureReason)
             .task {
                 guard let userId = babyVM.resolvedUserId(auth: authVM),
                       let babyId = babyVM.selectedBaby?.id else { return }
@@ -135,6 +132,13 @@ struct DiaryView: View {
                     await diaryVM.loadEntries(userId: userId, babyId: babyId)
                 }
             }
+    }
+
+    private func delete(_ entry: DiaryEntry) {
+        guard let userId = babyVM.resolvedUserId(auth: authVM) else { return }
+        Task {
+            if let reason = await diaryVM.deleteEntry(entry, userId: userId) { failureReason = reason }
+        }
     }
 }
 
@@ -331,6 +335,7 @@ struct AddDiaryView: View {
             }
             .navigationTitle(diaryVM.editingEntry != nil ? "일기 수정" : "일기 쓰기")
             .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(diaryVM.hasUnsavedChanges)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("취소") {

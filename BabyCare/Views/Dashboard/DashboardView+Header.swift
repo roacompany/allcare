@@ -53,6 +53,7 @@ extension DashboardView {
                     // 도는 타이머는 그 아기 것으로 계속 돈다(타이머가 주인을 들고 있다) — 아기를 바꿔도 끄지 않는다.
                     // 전엔 「타이머 중지 후 전환」이 저장 없이 껐다(2026-11-16 점검).
                     babyVM.selectBaby(baby)
+                    savedFeedback.hide()   // 「되돌리기」는 앞 아기의 기록이다
                     Task { await loadData() }
                 }
             }

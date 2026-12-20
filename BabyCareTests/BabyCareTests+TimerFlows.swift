@@ -120,6 +120,22 @@ final class TimerFlowTests: XCTestCase {
         vm.stopTimer()
     }
 
+    /// 먼저 끝내 달라는 까닭은 사실이어야 한다 — 하루를 넘긴 잠과, 시작을 방금으로 고쳐 1분이 안 된 잠은 다르다.
+    /// 🩸 방금 든 잠에도 「24시간이 넘어 그대로는 저장되지 않아요」라고 했다.
+    func test_finishFirst_tellsTheRealReason() {
+        let vm = vmWithTimer(.sleep, minutesAgo: 40, owner: mine, mock: MockActivityFirestore())
+        func message(now: Date) -> String? {
+            TimerStartPrompt(decision: vm.requestTimerStart(type: .feedingBreast, owner: mine, now: now),
+                             newType: .feedingBreast, owner: mine, babies: [])?.message(now: now)
+        }
+        XCTAssertEqual(message(now: Date().addingTimeInterval(24 * 3600)),
+                       "24시간이 넘어 그대로는 저장되지 않아요. 수면 기록에서 시간을 고쳐 먼저 저장해 주세요.")
+        vm.showKind(.sleep, babyId: mine.babyId)
+        vm.form.setStart(Date().addingTimeInterval(-20))
+        XCTAssertEqual(message(now: Date()), "1분이 안 돼 그대로는 저장되지 않아요. 수면 기록에서 시간을 고쳐 먼저 저장해 주세요.")
+        vm.stopTimer()
+    }
+
     /// 🩸 2026-11-16 검토: 돌던 것의 저장(배지 쓰기 = 서버 답을 기다림)을 다 기다린 뒤 켜면, 망이 끊긴 때 몇 시간 뒤에야
     /// 켜지며 그사이 켠 타이머를 덮어썼다 — 새 타이머는 저장을 기다리지 않고 바로 켜진다.
     func test_saveAndStart_startsTheNewTimerBeforeTheSaveFinishes() async {
@@ -144,7 +160,8 @@ final class TimerFlowTests: XCTestCase {
         let vm = vmWithTimer(.sleep, minutesAgo: 30, owner: mine, mock: MockActivityFirestore())
 
         let twinDraft = vm.makeDraft(type: .sleep, babyId: "baby-b")
-        XCTAssertNil(twinDraft.duration, "동생 창이 형의 잠을 가져가 저장하면 안 된다")
+        XCTAssertEqual(twinDraft.duration ?? 0, 0, accuracy: 3, "동생 창이 형의 잠을 가져가 저장하면 안 된다")
+        XCTAssertEqual(ActivityDraftBuilder.build(twinDraft), .failure(.needsWakeTime), "동생 잠은 제 시각을 받는다")
         XCTAssertTrue(vm.isTimerRunning)
 
         let ownDraft = vm.makeDraft(type: .sleep, babyId: "baby-a")
@@ -171,7 +188,8 @@ final class TimerFlowTests: XCTestCase {
         let mock = MockActivityFirestore()
         let older = TimerOwner(dataUserId: "owner-1", babyId: "baby-b")
         let vm = vmWithTimer(.bath, minutesAgo: 10, owner: older, mock: mock)
-        vm.todayBabyId = "baby-a"   // 홈은 지금 동생 것을 보여 준다
+        // 홈은 지금 동생 것을 보여 준다
+        await vm.loadTodayActivities(userId: "owner-1", baby: Baby(id: "baby-a", name: "동생", birthDate: Date(), gender: .male)).value
 
         let outcome = await vm.stopAndSaveRunningTimer(currentUserId: "me", fallbackOwner: mine)
         guard case .saved(let saved) = outcome else { return XCTFail("\(outcome)") }

@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor @Observable
-final class TodoViewModel {
+final class TodoViewModel: OptimisticReplaceable, UserScoped {
     var todos: [TodoItem] = []
     var completedTodosCache: [TodoItem] = []
     var isLoading = false
@@ -21,7 +21,11 @@ final class TodoViewModel {
     var recurringInterval: TodoItem.RecurringInterval = .daily
     var selectedBabyId: String?
 
-    private let firestoreService = FirestoreService.shared
+    private let firestoreService: TodoFirestoreProviding
+
+    init(firestoreService: TodoFirestoreProviding = FirestoreService.shared) {
+        self.firestoreService = firestoreService
+    }
 
     // MARK: - Computed (상태 중복 제거)
 
@@ -57,6 +61,15 @@ final class TodoViewModel {
 
     var isFormValid: Bool {
         !title.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    // MARK: - Add
+
+    /// 캘린더의 앞날에서 새 할 일을 연다 — 마감일이 그날로 켜져 있다.
+    func startAdding(dueDate: Date) {
+        resetForm()
+        hasDueDate = true
+        self.dueDate = dueDate
     }
 
     // MARK: - Edit
@@ -220,20 +233,35 @@ final class TodoViewModel {
         }
     }
 
-    func deleteTodo(_ todo: TodoItem, userId: String) async {
-        let backupTodos = todos
-        let backupCompleted = completedTodosCache
-        todos.removeAll { $0.id == todo.id }
-        completedTodosCache.removeAll { $0.id == todo.id }
-
-        do {
-            try await firestoreService.deleteTodo(todo.id, userId: userId)
-            NotificationService.shared.cancelNotification(identifier: "todo-\(todo.id)")
-        } catch {
-            todos = backupTodos
-            completedTodosCache = backupCompleted
-            errorMessage = "삭제에 실패했습니다."
+    /// 고른 것만 지운다 — 한꺼번에 빠지고, 안 된 것만 돌아온다. 돌려주는 글 = 안 된 까닭(nil = 다 지워졌다).
+    func deleteTodos(_ asked: [TodoItem], userId: String) async -> String? {
+        await withTaskGroup(of: Bool.self) { group in
+            for todo in asked {
+                group.addTask { await self.deleteTodo(todo, userId: userId) }
+            }
+            var allDeleted = true
+            for await deleted in group where !deleted { allDeleted = false }
+            return allDeleted ? nil : "할 일을 지우지 못했습니다. 잠시 후 다시 시도해 주세요."
         }
+    }
+
+    private func deleteTodo(_ todo: TodoItem, userId: String) async -> Bool {
+        let list: ReferenceWritableKeyPath<TodoViewModel, [TodoItem]> = todo.isCompleted ? \.completedTodosCache : \.todos
+        NotificationService.shared.cancelNotification(identifier: "todo-\(todo.id)")
+        let rejection = await optimisticDelete(todo.id, in: list) {
+            try await firestoreService.deleteTodo(todo.id, userId: userId)
+        }
+        guard rejection != nil else { return true }
+        if !todo.isCompleted { NotificationService.shared.scheduleTodoReminder(todo: todo) }
+        return false
+    }
+
+    func reset() {
+        todos = []
+        completedTodosCache = []
+        showCompleted = false
+        showAddTodo = false
+        resetForm()
     }
 
     func resetForm() {

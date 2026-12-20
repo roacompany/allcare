@@ -7,9 +7,13 @@ struct HealthView: View {
     @Environment(ActivityViewModel.self) private var activityVM
     @Environment(PregnancyViewModel.self) private var pregnancyVM
 
-    @State private var overdueVaccinationDismissed = false
-    @State private var upcomingVaccinationDismissed = false
-    @State private var unrecordedVaccinationDismissed = false
+    private enum Notice { case overdue, unrecorded, upcoming }
+    private struct ClosedNotice: Hashable {
+        let notice: Notice
+        let babyId: String
+    }
+    /// 닫은 안내 — 아기마다 따로 센다. 첫째의 「접종 지연」을 닫아도 둘째 것은 보인다.
+    @State private var closedNotices: Set<ClosedNotice> = []
     @State private var showBabySelector = false
     /// 「더 보기」에서 열었으면 왼쪽 위 「더 보기」로 목록에 돌아간다(설계 2026-11-05 §1).
     var onBackToMore: (() -> Void)? = nil
@@ -34,35 +38,43 @@ struct HealthView: View {
     /// 고른 아기가 바뀌면 다시 읽는 열쇠 — 수식어 안에 `??` 를 두면 CI(Xcode 26.3)가 body 를 제때 못 푼다(2026-11-08).
     private var selectedBabyKey: String { babyVM.selectedBaby?.id ?? "" }
 
+    private func isClosed(_ notice: Notice) -> Bool {
+        closedNotices.contains(ClosedNotice(notice: notice, babyId: selectedBabyKey))
+    }
+
+    private func close(_ notice: Notice) {
+        closedNotices.insert(ClosedNotice(notice: notice, babyId: selectedBabyKey))
+    }
+
     private var babyHealthView: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     // Alert Banners
-                    if !healthVM.overdueVaccinations.isEmpty && !overdueVaccinationDismissed {
+                    if !healthVM.overdueVaccinations.isEmpty && !isClosed(.overdue) {
                         AlertBanner(
                             icon: "exclamationmark.triangle.fill",
                             message: "접종 지연 \(healthVM.overdueVaccinations.count)건이 있습니다",
                             color: .red,
-                            onDismiss: { overdueVaccinationDismissed = true }
+                            onDismiss: { close(.overdue) }
                         )
                     }
 
-                    if !healthVM.unrecordedPastVaccinations.isEmpty && !unrecordedVaccinationDismissed {
+                    if !healthVM.unrecordedPastVaccinations.isEmpty && !isClosed(.unrecorded) {
                         AlertBanner(
                             icon: "syringe",
                             message: "앱 사용 전 접종 \(healthVM.unrecordedPastVaccinations.count)건 — 접종 목록에서 기록해 주세요",
                             color: AppColors.healthColor,
-                            onDismiss: { unrecordedVaccinationDismissed = true }
+                            onDismiss: { close(.unrecorded) }
                         )
                     }
 
-                    if !healthVM.upcomingVaccinations.isEmpty && !upcomingVaccinationDismissed {
+                    if !healthVM.upcomingVaccinations.isEmpty && !isClosed(.upcoming) {
                         AlertBanner(
                             icon: "clock.fill",
                             message: "30일 이내 예방접종 \(healthVM.upcomingVaccinations.count)건",
                             color: .orange,
-                            onDismiss: { upcomingVaccinationDismissed = true }
+                            onDismiss: { close(.upcoming) }
                         )
                     }
 
@@ -240,15 +252,11 @@ struct HealthView: View {
             .onAppear {
                 AnalyticsService.shared.trackEvent(AnalyticsEvents.healthDataView)
             }
+            // 열 때마다, 그리고 아기가 바뀔 때마다 그 아기로 읽는다 — 다른 탭에서 바꾸면 앞 아기의 목록은 이미 비어 있다.
             .task(id: selectedBabyKey) {
-                guard let currentUserId = authVM.currentUserId,
-                      let babyId = babyVM.selectedBaby?.id else { return }
-                let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
-                // 「더 보기」에서 다시 열면 그 사이 바뀐 아기를 아래 onChange 가 못 본다 → 열 때 그 아기로 다시 읽는다(검토 11/5).
-                if onBackToMore != nil {
-                    await healthVM.loadAll(userId: dataUserId, babyId: babyId)
-                }
-                await healthVM.loadRecentSolidFoods(userId: dataUserId, babyId: babyId)
+                guard let userId = babyVM.resolvedUserId(auth: authVM), let baby = babyVM.selectedBaby else { return }
+                await healthVM.loadAll(userId: userId, baby: baby).value
+                await healthVM.loadRecentSolidFoods(userId: userId, baby: baby)
             }
             .toolbar {
                 if babyVM.babies.count > 1 {
@@ -272,14 +280,6 @@ struct HealthView: View {
                             Button("취소", role: .cancel) {}
                         }
                     }
-                }
-            }
-            .onChange(of: babyVM.selectedBaby?.id) {
-                Task {
-                    guard let currentUserId = authVM.currentUserId,
-                          let baby = babyVM.selectedBaby else { return }
-                    let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
-                    await healthVM.loadAll(userId: dataUserId, babyId: baby.id)
                 }
             }
             .modifier(OpenGrowthFromWidget())
@@ -402,7 +402,7 @@ struct HealthView: View {
 
     private var babyFoodSubtitle: String {
         guard let baby = babyVM.selectedBaby else { return "단계별 레시피 가이드" }
-        let months = Calendar.current.dateComponents([.month], from: baby.birthDate, to: Date()).month ?? 0
+        let months = baby.ageInMonths()
         if let stage = BabyFoodStage.allCases.first(where: { $0.contains(ageInMonths: months) }) {
             return "\(stage.monthRangeText) · \(stage.subtitle)"
         }

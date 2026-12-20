@@ -137,16 +137,11 @@ extension InsightService {
 
         guard let lastSleep = allSleeps.last else { return nil }
 
-        // 현재 수면 중이면 예측 불필요
-        let isCurrentlySleeping = todayActivities.contains {
-            $0.type == .sleep && $0.endTime == nil
-        }
-        guard !isCurrentlySleeping else { return nil }
+        // 자는 중이면 예측 불필요 — 마지막 잠만 본다(뒤에 또 잤으면 앞의 끝 없는 잠은 깬 시각을 안 적은 것이다).
+        guard !lastSleep.isOngoingSleep(at: Date()) else { return nil }
 
         // 최근 수면들의 평균 간격 계산 (낮잠 간격 추정)
-        let ageMonths = baby.map {
-            Calendar.current.dateComponents([.month], from: $0.birthDate, to: Date()).month ?? 6
-        } ?? 6
+        let ageMonths = baby?.ageInMonths() ?? 6
 
         let typicalNapIntervalHours = napIntervalHours(ageMonths: ageMonths)
         let napInterval = typicalNapIntervalHours * 3600
@@ -374,14 +369,7 @@ extension InsightService {
         allSleepActivities: [Activity],
         baby: Baby?
     ) -> DashboardInsight? {
-        let babyAgeMonths: Int
-        if let baby {
-            babyAgeMonths = Calendar.current.dateComponents(
-                [.month], from: baby.birthDate, to: Date()
-            ).month ?? 0
-        } else {
-            babyAgeMonths = 0
-        }
+        let babyAgeMonths = baby?.ageInMonths() ?? 0
 
         let warning: SleepRegressionWarning?
         if babyAgeMonths > 0 {

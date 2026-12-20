@@ -22,10 +22,11 @@ extension FirestoreService {
     }
 
     func deleteProduct(_ productId: String, userId: String) async throws {
-        try await db.collection(FirestoreCollections.users)
-            .document(userId)
-            .collection(FirestoreCollections.products)
-            .document(productId)
-            .delete()
+        try await deleteConfirmed(
+            db.collection(FirestoreCollections.users)
+                .document(userId)
+                .collection(FirestoreCollections.products)
+                .document(productId)
+        )
     }
 }

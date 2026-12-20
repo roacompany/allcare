@@ -48,7 +48,10 @@ extension ActivityViewModel {
 
     // MARK: - Widget Data Sync
 
-    func syncWidgetData(babyName: String, babyAge: String) {
+    /// 보이는 아기의 이름과 숫자를 **한 벌로** 위젯에 옮긴다 — 그 아기의 기록을 받은 뒤에만.
+    /// 🩸 점검표 72: 아기를 바꾸자마자 부르면 둘째 이름 아래 첫째의 숫자가 적혔다.
+    func syncWidgetData() {
+        guard let shownBaby, hasLoadedRecords else { return }
         // 월령별 기본 간격 또는 사용자 설정값 사용
         let defaultInterval = AppConstants.feedingIntervalHours(ageInMonths: babyAgeInMonths)
         let userInterval = NotificationSettings.feedingIntervalHours
@@ -91,8 +94,9 @@ extension ActivityViewModel {
         let napPrediction = computeNapPrediction()
 
         WidgetDataStore.update(
-            babyName: babyName,
-            babyAge: babyAge,
+            babyId: shownBaby.id,
+            babyName: shownBaby.name,
+            babyAge: shownBaby.ageText,
             lastFeeding: lastFeeding?.startTime,
             lastFeedingType: lastFeeding?.type.displayName,
             lastSleep: lastSleep?.startTime,

@@ -66,7 +66,7 @@ enum SiriSleepPlanner {
         draft.endTime = now
         draft.duration = duration
 
-        switch ActivityDraftBuilder.build(draft) {
+        switch ActivityDraftBuilder.build(draft, now: now) {
         case .failure(let error):
             return .invalid(error.message)
         case .success(let activity):

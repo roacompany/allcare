@@ -74,6 +74,29 @@ final class RecordSaveFlowTests: XCTestCase {
         XCTAssertNil(flow.pickerClosed())
     }
 
+    /// 「중복 기록」을 묻는 동안은 저장 중이 아니다(단추가 돌지 않는다). 「저장」이면 처음부터 다시, 「취소」면 그대로 끝.
+    func test_duplicateQuestion_stopsSavingUntilAnswered() {
+        var flow = RecordSaveFlow<String>()
+        flow.begin()
+        flow.askDuplicate()
+        XCTAssertTrue(flow.isAskingDuplicate)
+        XCTAssertFalse(flow.isSaving)
+
+        flow.begin() // 「저장」
+        XCTAssertFalse(flow.isAskingDuplicate)
+        XCTAssertTrue(flow.isSaving)
+        flow.dismissDuplicateQuestion() // 물음 창이 닫히는 알림이 뒤에 와도 저장은 이어진다
+        XCTAssertTrue(flow.isSaving)
+        XCTAssertEqual(flow.saved("기록1", candidates: nil), "기록1")
+
+        flow.begin()
+        flow.askDuplicate()
+        flow.dismissDuplicateQuestion() // 「취소」
+        XCTAssertFalse(flow.isAskingDuplicate)
+        XCTAssertFalse(flow.isSaving)
+        XCTAssertNil(flow.pickerClosed(), "저장한 것이 없으니 끝도 없다")
+    }
+
     /// 칸별 기록 화면은 넘길 값이 없다(Void) — 그래도 끝은 알린다.
     func test_voidFlow_stillFinishesOnPickerClose() {
         var flow = RecordSaveFlow<Void>()

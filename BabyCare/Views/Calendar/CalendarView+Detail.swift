@@ -75,6 +75,24 @@ extension CalendarView {
         !calendarVM.todosForDate.isEmpty
     }
 
+    private var emptyDay: some View {
+        isFutureDaySelected
+            ? EmptyStateView(
+                icon: "calendar.badge.plus",
+                title: "일정 없음",
+                message: "이 날짜에 일정이 없습니다.\n할 일이나 병원 예약을 넣어보세요.",
+                actionTitle: "일정 추가",
+                action: { openAdd() }
+            )
+            : EmptyStateView(
+                icon: "calendar.badge.plus",
+                title: "기록 없음",
+                message: "이 날짜에 기록이 없습니다.\n아래 버튼으로 활동을 기록해보세요.",
+                actionTitle: "기록 추가",
+                action: { openAdd() }
+            )
+    }
+
     var eventsList: some View {
         Group {
             if calendarVM.isLoadingDate {
@@ -88,14 +106,8 @@ extension CalendarView {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.top, 40)
             } else if !hasAnyEvents {
-                EmptyStateView(
-                    icon: "calendar.badge.plus",
-                    title: "기록 없음",
-                    message: "이 날짜에 기록이 없습니다.\n아래 버튼으로 활동을 기록해보세요.",
-                    actionTitle: "기록 추가",
-                    action: { openRecording() }
-                )
-                .frame(maxHeight: .infinity)
+                emptyDay
+                    .frame(maxHeight: .infinity)
             } else {
                 List {
                     // 할 일
@@ -139,18 +151,7 @@ extension CalendarView {
                                         guard activity.type != .unknown else { return }   // .unknown은 read-only — 편집 차단
                                         editingActivity = activity
                                     }
-                                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                        Button(role: .destructive) {
-                                            Task {
-                                                guard let currentUserId = authVM.currentUserId else { return }
-                                                let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
-                                                await activityVM.deleteActivity(activity, userId: dataUserId)
-                                                calendarVM.activitiesForDate.removeAll { $0.id == activity.id }
-                                            }
-                                        } label: {
-                                            Label("삭제", systemImage: "trash")
-                                        }
-                                    }
+                                    .swipeToDelete { deletingActivity = activity }
                                     .swipeActions(edge: .leading) {
                                         if activity.type != .unknown {
                                             Button {

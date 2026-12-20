@@ -23,16 +23,7 @@ extension HospitalVisitFormSheet {
 
     func saveAndDismiss() {
         let visit = buildVisit()
-        onSave(visit)
-
-        // D-1 알림 예약 (scheduledDate 또는 nextVisitDate가 있으면)
-        if let scheduledTarget = visit.scheduledDate ?? visit.nextVisitDate, scheduledTarget > Date() {
-            healthVM.scheduleHospitalReminder(
-                visitId: visit.id,
-                hospitalName: visit.hospitalName,
-                visitDate: scheduledTarget
-            )
-        }
+        onSave(visit)   // 방문 알림은 저장하는 자리(HealthViewModel)에서 함께 건다
 
         if addToCalendar {
             let babyName = babyVM.selectedBaby?.name ?? "아기"

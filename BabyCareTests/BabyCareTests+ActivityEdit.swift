@@ -17,9 +17,9 @@ final class ActivityEditPersistenceTests: XCTestCase {
 
         await vm.updateActivity(pastSleep, userId: "u")
 
-        XCTAssertEqual(mock.saveActivityCalls.map(\.id), [pastSleep.id],
+        XCTAssertEqual(mock.updateActivityCalls.map(\.id), [pastSleep.id],
                        "todayActivities에 없는 과거 기록도 Firestore에 저장되어야 한다 (캘린더 종료시간 편집)")
-        XCTAssertEqual(mock.saveActivityCalls.first?.endTime, pastSleep.endTime,
+        XCTAssertEqual(mock.updateActivityCalls.first?.endTime, pastSleep.endTime,
                        "변경된 종료시간이 저장 payload에 포함되어야 한다")
     }
 
@@ -34,7 +34,7 @@ final class ActivityEditPersistenceTests: XCTestCase {
 
         await vm.updateActivity(record, userId: "u")
 
-        XCTAssertEqual(mock.saveActivityCalls.count, 1, "오늘 기록도 Firestore에 저장")
+        XCTAssertEqual(mock.updateActivityCalls.count, 1, "오늘 기록도 Firestore에 저장")
         XCTAssertEqual(vm.todayActivities.first?.amount, 150, "todayActivities 낙관적 교체 유지")
     }
 
@@ -47,6 +47,6 @@ final class ActivityEditPersistenceTests: XCTestCase {
 
         await vm.updateActivity(unknown, userId: "u")
 
-        XCTAssertTrue(mock.saveActivityCalls.isEmpty, ".unknown 센티넬은 영속 차단 유지")
+        XCTAssertTrue(mock.updateActivityCalls.isEmpty, ".unknown 센티넬은 영속 차단 유지")
     }
 }

@@ -67,6 +67,11 @@ struct Baby: Identifiable, Codable, Hashable {
         Calendar.current.dateComponents([.day], from: birthDate, to: Date()).day ?? 0
     }
 
+    /// 그날까지 꽉 채운 개월 수 — 앱 어디서나 이것으로 센다.
+    func ageInMonths(at date: Date = Date()) -> Int {
+        Calendar.current.dateComponents([.month], from: birthDate, to: date).month ?? 0
+    }
+
     init(
         id: String = UUID().uuidString,
         name: String,

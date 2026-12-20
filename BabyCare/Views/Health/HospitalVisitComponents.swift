@@ -43,7 +43,7 @@ struct HospitalReportSheet: View {
                 ErrorStateView(message: message) {
                     guard let baby else { return }
                     Task {
-                        reportVM.reset()
+                        reportVM.clearReport()
                         await reportVM.generate(
                             baby: baby,
                             visit: visit,
