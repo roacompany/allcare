@@ -4,6 +4,7 @@ import SwiftUI
 
 struct TemperatureSection: View {
     @Environment(ActivityViewModel.self) var activityVM
+    @Environment(BabyViewModel.self) private var babyVM
     let accentColor: Color
 
     // Fever thresholds
@@ -50,7 +51,7 @@ struct TemperatureSection: View {
                 .transition(.opacity)
             }
 
-            if let warning = activityVM.temperatureWarning {
+            if let warning = activityVM.temperatureWarning(for: babyVM.selectedBaby) {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.white)

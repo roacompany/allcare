@@ -4,9 +4,15 @@ struct TodoView: View {
     @Environment(TodoViewModel.self) private var todoVM
     @Environment(AuthViewModel.self) private var authVM
 
+    /// 「모두 삭제」를 눌렀다 — 물을 때 보이던 것들. 그사이 끝낸 할 일은 남는다.
+    @State private var deletingTodos: [TodoItem]?
+    /// 지우지 못한 까닭.
+    @State private var failureReason: String?
+
     var body: some View {
             // 칸 나누기는 그릴 때 한 번 — 밀어서 지우기도 이 목록으로(지울 때 다시 나누면 번호가 밀린다 · 2026-11-14 검토)
             let sections = todoVM.sections(now: Date())
+            let completed = todoVM.completedTodos
             List {
                 if !sections.overdue.isEmpty {
                     Section("지연됨") {
@@ -37,9 +43,9 @@ struct TodoView: View {
                     }
                 }
 
-                if !todoVM.completedTodos.isEmpty {
+                if !completed.isEmpty {
                     Section {
-                        ForEach(todoVM.completedTodos) { todo in
+                        ForEach(completed) { todo in
                             TodoRowView(todo: todo)
                                 .contentShape(Rectangle())
                                 .onTapGesture {
@@ -47,28 +53,15 @@ struct TodoView: View {
                                 }
                         }
                         .onDelete { indexSet in
-                            Task {
-                                guard let userId = authVM.currentUserId else { return }
-                                for index in indexSet {
-                                    let todo = todoVM.completedTodos[index]
-                                    await todoVM.deleteTodo(todo, userId: userId)
-                                }
-                            }
+                            delete(indexSet, from: completed)
                         }
                     } header: {
                         HStack {
-                            Text("완료 (\(todoVM.completedTodos.count))")
+                            Text("완료 (\(completed.count))")
                             Spacer()
-                            Button("모두 삭제") {
-                                Task {
-                                    guard let userId = authVM.currentUserId else { return }
-                                    for todo in todoVM.completedTodos {
-                                        await todoVM.deleteTodo(todo, userId: userId)
-                                    }
-                                }
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                            Button("모두 삭제") { deletingTodos = completed }
+                                .font(.caption)
+                                .foregroundStyle(.red)
                         }
                     }
                 }
@@ -105,6 +98,8 @@ struct TodoView: View {
             .sheet(isPresented: Bindable(todoVM).showAddTodo) {
                 AddTodoView()
             }
+            .deleteQuestion($deletingTodos, text: DeleteQuestion.completedTodos, onDelete: delete)
+            .failureAlert($failureReason)
             .overlay {
                 if todoVM.todos.isEmpty && !todoVM.isLoading {
                     EmptyStateView(
@@ -125,12 +120,13 @@ struct TodoView: View {
 
     /// 밀어서 지우기 — 지울 줄은 그 칸이 보여 준 목록에서 고른다(칸마다 목록이 달라 다른 목록의 번호로 고르면 엉뚱한 할 일이 지워진다).
     private func delete(_ indexSet: IndexSet, from shown: [TodoItem]) {
-        let targets = indexSet.compactMap { shown.indices.contains($0) ? shown[$0] : nil }
+        delete(indexSet.compactMap { shown.indices.contains($0) ? shown[$0] : nil })
+    }
+
+    private func delete(_ todos: [TodoItem]) {
+        guard let userId = authVM.currentUserId else { return }
         Task {
-            guard let userId = authVM.currentUserId else { return }
-            for todo in targets {
-                await todoVM.deleteTodo(todo, userId: userId)
-            }
+            if let reason = await todoVM.deleteTodos(todos, userId: userId) { failureReason = reason }
         }
     }
 }

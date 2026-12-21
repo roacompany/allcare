@@ -5,12 +5,13 @@ struct AllergyListView: View {
     @Environment(BabyViewModel.self) private var babyVM
     @Environment(HealthViewModel.self) private var healthVM
 
-    @State private var records: [AllergyRecord] = []
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var showAddSheet = false
     @State private var editingRecord: AllergyRecord?
     @State private var savedMessage: String?
+    /// 「삭제」를 눌렀다 — 지울지 묻는 중.
+    @State private var deletingRecord: AllergyRecord?
 
     // Segmented view toggle: 0 = 알레르기 목록, 1 = 식품 안전
     @State private var selectedTab = 0
@@ -54,15 +55,11 @@ struct AllergyListView: View {
         }
         .sheet(isPresented: $showAddSheet) {
             AddAllergyView { newRecord in
-                records.insert(newRecord, at: 0)
                 withAnimation { savedMessage = "\(newRecord.allergenName) 기록 저장됨" }
             }
         }
         .sheet(item: $editingRecord) { record in
             AddAllergyView(editingRecord: record) { updatedRecord in
-                if let index = records.firstIndex(where: { $0.id == updatedRecord.id }) {
-                    records[index] = updatedRecord
-                }
                 withAnimation { savedMessage = "\(updatedRecord.allergenName) 기록 수정됨" }
             }
         }
@@ -83,14 +80,8 @@ struct AllergyListView: View {
             }
         }
         .animation(.easeInOut, value: savedMessage)
-        .alert("오류", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("확인") { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .deleteQuestion($deletingRecord, text: DeleteQuestion.allergy, onDelete: delete)
+        .failureAlert($errorMessage)
         .task {
             await loadRecords()
         }
@@ -103,7 +94,7 @@ struct AllergyListView: View {
             if isLoading {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if records.isEmpty {
+            } else if healthVM.allergyRecords.isEmpty {
                 EmptyStateView(
                     icon: "leaf.circle.fill",
                     title: "알레르기 기록 없음",
@@ -122,56 +113,28 @@ struct AllergyListView: View {
 
     private var allergyList: some View {
         List {
-            let severeRecords = records.filter { $0.severity == .severe }
-            let moderateRecords = records.filter { $0.severity == .moderate }
-            let mildRecords = records.filter { $0.severity == .mild }
-
-            if !severeRecords.isEmpty {
-                Section {
-                    ForEach(severeRecords) { record in
-                        AllergyRow(record: record)
-                            .contentShape(Rectangle())
-                            .onTapGesture { editingRecord = record }
-                    }
-                    .onDelete { indexSet in
-                        deleteRecords(from: severeRecords, at: indexSet)
-                    }
-                } header: {
-                    SectionHeaderLabel(title: "중증", color: .red)
-                }
-            }
-
-            if !moderateRecords.isEmpty {
-                Section {
-                    ForEach(moderateRecords) { record in
-                        AllergyRow(record: record)
-                            .contentShape(Rectangle())
-                            .onTapGesture { editingRecord = record }
-                    }
-                    .onDelete { indexSet in
-                        deleteRecords(from: moderateRecords, at: indexSet)
-                    }
-                } header: {
-                    SectionHeaderLabel(title: "중등", color: .orange)
-                }
-            }
-
-            if !mildRecords.isEmpty {
-                Section {
-                    ForEach(mildRecords) { record in
-                        AllergyRow(record: record)
-                            .contentShape(Rectangle())
-                            .onTapGesture { editingRecord = record }
-                    }
-                    .onDelete { indexSet in
-                        deleteRecords(from: mildRecords, at: indexSet)
-                    }
-                } header: {
-                    SectionHeaderLabel(title: "경증", color: .green)
-                }
-            }
+            allergySection(.severe, title: "중증", color: .red)
+            allergySection(.moderate, title: "중등", color: .orange)
+            allergySection(.mild, title: "경증", color: .green)
         }
         .listStyle(.insetGrouped)
+    }
+
+    @ViewBuilder
+    private func allergySection(_ severity: AllergySeverity, title: String, color: Color) -> some View {
+        let records = healthVM.allergyRecords.filter { $0.severity == severity }
+        if !records.isEmpty {
+            Section {
+                ForEach(records) { record in
+                    AllergyRow(record: record)
+                        .contentShape(Rectangle())
+                        .onTapGesture { editingRecord = record }
+                        .swipeToDelete { deletingRecord = record }
+                }
+            } header: {
+                SectionHeaderLabel(title: title, color: color)
+            }
+        }
     }
 
     // MARK: - Helpers
@@ -181,23 +144,18 @@ struct AllergyListView: View {
               let baby = babyVM.selectedBaby else { return }
         let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
         isLoading = true
-        await healthVM.loadAllergyRecords(userId: dataUserId, babyId: baby.id)
-        records = healthVM.allergyRecords
+        await healthVM.loadAllergyRecords(userId: dataUserId, baby: baby)
         if let msg = healthVM.errorMessage { errorMessage = msg }
         isLoading = false
+        // 「식품 안전」은 이유식 기록도 본다 — 이 화면을 연 채 아기를 바꾸면 비어 있다.
+        if !healthVM.hasLoadedSolidFoods { await healthVM.loadRecentSolidFoods(userId: dataUserId, baby: baby) }
     }
 
-    private func deleteRecords(from source: [AllergyRecord], at indexSet: IndexSet) {
-        guard let currentUserId = authVM.currentUserId,
-              let baby = babyVM.selectedBaby else { return }
-        let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
-        let toDelete = indexSet.map { source[$0] }
+    private func delete(_ record: AllergyRecord) {
+        guard let userId = babyVM.resolvedUserId(auth: authVM), let baby = babyVM.selectedBaby else { return }
         Task {
-            for record in toDelete {
-                await healthVM.deleteAllergyRecord(userId: dataUserId, babyId: baby.id, recordId: record.id)
-                records.removeAll { $0.id == record.id }
-            }
-            if let msg = healthVM.errorMessage { errorMessage = msg }
+            let reason = await healthVM.deleteAllergyRecord(userId: userId, babyId: baby.id, recordId: record.id)
+            if let reason { errorMessage = reason }
         }
     }
 }

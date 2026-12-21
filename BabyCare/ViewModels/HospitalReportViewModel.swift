@@ -20,7 +20,7 @@ enum ReportState {
 
 @MainActor
 @Observable
-final class HospitalReportViewModel {
+final class HospitalReportViewModel: UserScoped {
     var state: ReportState = .idle
     var cachedReport: AIReport?
 
@@ -46,6 +46,13 @@ final class HospitalReportViewModel {
 
     // MARK: - 리포트 생성 진입점
 
+    /// 이 아기의 리포트를 만들기 시작한다 — 성장 기록은 들고 있으면 다시 묻지 않으므로, 아기가 바뀌었으면 비운다.
+    /// 🩸 병원 기록을 연 채 아기를 바꾸면 둘째의 리포트와 PDF 에 첫째의 키와 몸무게가 실렸다.
+    func prepare(for baby: Baby) {
+        if lastBaby?.id != baby.id { growthRecords = [] }
+        lastBaby = baby
+    }
+
     func generate(
         baby: Baby,
         visit: HospitalVisit,
@@ -54,7 +61,7 @@ final class HospitalReportViewModel {
     ) async {
         guard !state.isLoading else { return }
 
-        lastBaby = baby
+        prepare(for: baby)
 
         // 캐시 확인
         if let cached = await loadCached(babyId: baby.id, visitId: visit.id, userId: userId) {
@@ -136,11 +143,20 @@ final class HospitalReportViewModel {
         }
     }
 
-    func reset() {
+    /// 다시 만들기 — 화면이 넘겨준 접종 목록은 둔다.
+    func clearReport() {
         state = .idle
         cachedReport = nil
         checklistItems = []
         pdfURL = nil
+    }
+
+    func reset() {
+        clearReport()
+        growthRecords = []
+        vaccinations = []
+        recentActivities = []
+        lastBaby = nil
     }
 
     // MARK: - PDF 생성

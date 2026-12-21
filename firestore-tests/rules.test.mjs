@@ -137,6 +137,20 @@ test('8. 기존 공유(inviteCode 없는 sharedAccess)로 아기 기록 읽기 �
   await assertSucceeds(getDoc(doc(fam, 'users', OWNER, 'babies', BABY, 'activities', 'a1')));
 });
 
+// 캘린더가 한 주의 점을 찍을 때 보내는 네 물음(점검표 178) — 할 일만 로그인한 사람의 자리에 묻는 까닭.
+test('8a. 초대받은 가족의 캘린더 — 아기의 기록·병원·접종은 주인의 자리에서 허용, 할 일은 자기 자리만 허용', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users', 'family', 'sharedAccess', DOCID), sharedAccessPayload());
+  });
+  const fam = env.authenticatedContext('family').firestore();
+  for (const name of ['activities', 'hospitalVisits', 'vaccinations']) {
+    await assertSucceeds(getDocs(collection(fam, 'users', OWNER, 'babies', BABY, name)));
+  }
+  const openTodos = (uid) => query(collection(fam, 'users', uid, 'todos'), where('isCompleted', '==', false), limit(50));
+  await assertFails(getDocs(openTodos(OWNER)));
+  await assertSucceeds(getDocs(openTodos('family')));
+});
+
 test('8b. 기존 공유(inviteCode 없는 composite)의 update·delete 는 본인이 가능 — 하위호환 관리', async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'users', 'family', 'sharedAccess', DOCID), sharedAccessPayload());

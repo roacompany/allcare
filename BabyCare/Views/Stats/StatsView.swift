@@ -268,12 +268,13 @@ struct StatsView: View {
         defer { isGeneratingPDF = false }
 
         let periodDays = statsVM.selectedPeriod == .week ? 7 : 30
+        let activities = statsVM.weeklyActivities   // 아래에서 기다리는 사이 다른 아기 것으로 바뀔 수 있다
 
         let growthRecords = await statsVM.fetchGrowthRecords(userId: dataUserId, babyId: baby.id)
 
         if let url = statsVM.generatePDFReport(
             baby: baby,
-            activities: statsVM.weeklyActivities,
+            activities: activities,
             growthRecords: growthRecords,
             periodDays: periodDays
         ) {

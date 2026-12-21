@@ -3971,8 +3971,10 @@ final class BabyCareTests: XCTestCase {
         XCTAssertEqual(AnalyticsService.recordSavedParameters(for: plan.activity),
                        ["record_type": "feeding_bottle", "source": "siri"])
 
-        guard case .success(let appActivity) =
-            ActivityDraftBuilder.build(ActivityDraft(babyId: "b", type: .sleep)) else {
+        // 끝이 없는 잠은 저장되지 않는다(점검표 6 · 168) — 한 시간 잔 기록으로 잰다
+        var nap = ActivityDraft(babyId: "b", type: .sleep, startTime: Date().addingTimeInterval(-3600))
+        nap.duration = 3600
+        guard case .success(let appActivity) = ActivityDraftBuilder.build(nap) else {
             return XCTFail("수면 기록 가능해야 한다")
         }
         XCTAssertEqual(AnalyticsService.recordSavedParameters(for: appActivity),

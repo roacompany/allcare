@@ -9,9 +9,10 @@ struct DiaperRecordView: View {
     @Environment(AuthViewModel.self) private var authVM
     @Environment(ProductViewModel.self) private var productVM
 
+    /// 고른 종류 — 기록 창이 들고 있다(탭을 옮겼다 와도 넣던 칸이 그대로).
+    @Binding var selectedDiaperType: Activity.ActivityType
     var onSaved: (() -> Void)? = nil
 
-    @State private var selectedDiaperType: Activity.ActivityType = .diaperWet
     @State private var saveFlow = RecordSaveFlow<Void>()
 
     // 액센트 = 선택한 타입의 강조색 (소변=앰버 · 대변/소변+대변=브라운) — 홈 정본과 같은 색 언어 (2026-08-20 재작업).
@@ -63,11 +64,12 @@ struct DiaperRecordView: View {
             .padding(.top, 8)
         }
         .safeAreaInset(edge: .bottom) {
-            SaveBar(isSaving: saveFlow.isSaving, color: accentColor, action: quickSave)
+            SaveBar(isSaving: saveFlow.isSaving, color: accentColor, action: { quickSave() })
         }
         .onAppear {
             AnalyticsService.shared.trackScreen(AnalyticsScreens.diaperRecording)
         }
+        .duplicateQuestion(flow: $saveFlow, onSave: { quickSave(confirmedDuplicate: true) })
         .productPicker(flow: $saveFlow, onSelect: { selected in
             Task {
                 guard let userId = authVM.currentUserId else { return }
@@ -78,26 +80,29 @@ struct DiaperRecordView: View {
 
     // MARK: - Actions
 
-    private func quickSave() {
+    private func quickSave(confirmedDuplicate: Bool = false) {
         guard let currentUserId = authVM.currentUserId,
               let baby = babyVM.selectedBaby else { return }
         let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
         saveFlow.begin()
         Task {
-            await activityVM.saveActivity(
+            switch await activityVM.saveActivity(
                 userId: dataUserId,
                 currentUserId: currentUserId,
                 babyId: baby.id,
-                type: selectedDiaperType
-            )
-            guard activityVM.errorMessage == nil else {
+                type: selectedDiaperType,
+                confirmedDuplicate: confirmedDuplicate
+            ) {
+            case .needsConfirm:
+                saveFlow.askDuplicate()
+            case .blocked:
                 saveFlow.failed()
-                return
+            case .saved(let saved):
+                // 저장 성공 후 발화. category = 영어 rawValue (diaper_wet/diaper_dirty/diaper_both)
+                AnalyticsService.shared.trackEvent(AnalyticsEvents.diaperRecordSave, parameters: [AnalyticsParams.category: saved.type.rawValue])
+                let candidates = await productVM.deductStockForActivity(saved.type, userId: currentUserId)
+                if saveFlow.saved((), candidates: candidates) != nil { onSaved?() }
             }
-            // 저장 성공 후 발화. category = 영어 rawValue (diaper_wet/diaper_dirty/diaper_both)
-            AnalyticsService.shared.trackEvent(AnalyticsEvents.diaperRecordSave, parameters: [AnalyticsParams.category: selectedDiaperType.rawValue])
-            let candidates = await productVM.deductStockForActivity(selectedDiaperType, userId: currentUserId)
-            if saveFlow.saved((), candidates: candidates) != nil { onSaved?() }
         }
     }
 

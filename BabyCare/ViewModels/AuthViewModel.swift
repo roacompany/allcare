@@ -4,7 +4,7 @@ import FirebaseCore
 import AuthenticationServices
 
 @MainActor @Observable
-final class AuthViewModel {
+final class AuthViewModel: UserScoped {
     var email = ""
     var password = ""
     var confirmPassword = ""
@@ -222,6 +222,11 @@ final class AuthViewModel {
         }
         currentNonce = nonce
         return AuthService.sha256(nonce)
+    }
+
+    /// 로그인 여부와 uid 는 로그인 듣기(listener)가 바꾼다 — 여기는 쓰던 칸만.
+    func reset() {
+        clearForm()
     }
 
     func clearForm() {

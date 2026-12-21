@@ -71,6 +71,13 @@ enum ActivityDayAttribution {
     }
 }
 
+extension Activity {
+    /// 지금 자는 중인가 — 끝이 없는 잠이라도 하루가 지났으면 끝을 안 적은 옛 기록이다.
+    func isOngoingSleep(at now: Date) -> Bool {
+        type == .sleep && endTime == nil && duration == nil && now.timeIntervalSince(startTime) < AppConstants.secondsPerDay
+    }
+}
+
 // MARK: - Activity 편의 오버로드
 
 extension ActivityDayAttribution {

@@ -4,7 +4,7 @@ import Foundation
 /// UI 레이어(BadgeSnackbarView)는 `current`를 observe하고, 표시 종료 시 `dismiss()` 호출.
 @MainActor
 @Observable
-final class BadgePresenter {
+final class BadgePresenter: UserScoped {
     private(set) var pending: [Badge] = []
     private(set) var current: Badge?
 
@@ -12,6 +12,11 @@ final class BadgePresenter {
         guard !badges.isEmpty else { return }
         pending.append(contentsOf: badges)
         advanceIfIdle()
+    }
+
+    func reset() {
+        pending = []
+        current = nil
     }
 
     func dismiss() {

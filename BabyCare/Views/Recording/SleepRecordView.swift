@@ -10,7 +10,8 @@ struct SleepRecordView: View {
 
     var onSaved: (() -> Void)? = nil
 
-    @State private var isSaving = false
+    @State private var saveFlow = RecordSaveFlow<Void>()
+    @State private var isTimeExpanded = false
 
     // 액센트 = Activity 단일 소스(emphasisColor) — 수면은 홈 정본과 같은 페리윙클 계열 (기존 인디고 하드코딩 제거).
     private let accentColor = Color(Activity.ActivityType.sleep.emphasisColor)
@@ -23,7 +24,8 @@ struct SleepRecordView: View {
                 // Header 제거 — 내비 제목 + 수면 탭이 이미 같은 정보 (3중 제목 해소, 2026-08-20 재작업)
 
                 // ── Time adjustment ───────────────────────────────────────
-                TimeAdjustmentSection(accentColor: accentColor, showEndTime: true)
+                TimeAdjustmentSection(accentColor: accentColor, showEndTime: true, recordType: .sleep,
+                                      expansion: $isTimeExpanded)
 
                 // ── Timer ──────────────────────────────────────────────────
                 TimerView(type: .sleep, accentColor: accentColor)
@@ -114,9 +116,10 @@ struct SleepRecordView: View {
             }
             .padding(.top, 8)
         }
-        .safeAreaInset(edge: .bottom) {
-            SaveBar(isSaving: isSaving, color: accentColor, action: save)
-        }
+        .sleepSaveBar(isSaving: saveFlow.isSaving,
+                      missingTime: activityVM.missingSleepTime(babyId: babyVM.selectedBaby?.id),
+                      isTimeExpanded: $isTimeExpanded, color: accentColor, save: { save() })
+        .duplicateQuestion(flow: $saveFlow, onSave: { save(confirmedDuplicate: true) })
         .onAppear {
             AnalyticsService.shared.trackScreen(AnalyticsScreens.sleepRecording)
             if let babyId = babyVM.selectedBaby?.id,
@@ -130,7 +133,7 @@ struct SleepRecordView: View {
                 case .nursing: migrated = .bed
                 default: migrated = method
                 }
-                activityVM.sleepMethod = migrated
+                activityVM.form.prefill { $0.sleepMethod = migrated }
                 if migrated != method {
                     UserDefaults.standard.set(migrated.rawValue, forKey: lastMethodKey(babyId: babyId))
                 }
@@ -144,18 +147,22 @@ struct SleepRecordView: View {
         "lastSleepMethod_\(babyId)"
     }
 
-    private func save() {
+    private func save(confirmedDuplicate: Bool = false) {
         guard let currentUserId = authVM.currentUserId,
               let baby = babyVM.selectedBaby else { return }
         let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
-        isSaving = true
+        saveFlow.begin()
         Task {
-            await activityVM.saveActivity(userId: dataUserId, currentUserId: currentUserId, babyId: baby.id, type: .sleep)
-            isSaving = false
-            if activityVM.errorMessage == nil {
+            switch await activityVM.saveActivity(userId: dataUserId, currentUserId: currentUserId, babyId: baby.id,
+                                                 type: .sleep, confirmedDuplicate: confirmedDuplicate) {
+            case .needsConfirm:
+                saveFlow.askDuplicate()
+            case .blocked:
+                saveFlow.failed()
+            case .saved:
                 // 저장 성공 후 발화 (시도≠성공 혼재 방지)
                 AnalyticsService.shared.trackEvent(AnalyticsEvents.sleepRecordSave)
-                onSaved?()
+                if saveFlow.saved((), candidates: nil) != nil { onSaved?() }
             }
         }
     }

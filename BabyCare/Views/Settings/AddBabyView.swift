@@ -141,6 +141,7 @@ struct AddBabyView: View {
             }
             .navigationTitle("아기 등록")
             .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(babyVM.isLoading)
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
                 Task {
@@ -165,20 +166,26 @@ struct AddBabyView: View {
                         babyVM.resetForm()
                         dismiss()
                     }
+                    .disabled(babyVM.isLoading)   // 이미 보냈다 — 닫아도 아기는 등록된다
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("저장") {
-                        Task {
-                            guard let userId = authVM.currentUserId else { return }
-                            await babyVM.addBaby(userId: userId)
-                            if babyVM.errorMessage == nil {
-                                dismiss()
-                            }
-                        }
+                    if babyVM.isLoading {
+                        ProgressView()
+                            .accessibilityLabel("저장하는 중")
+                    } else {
+                        Button("저장", action: save)
+                            .disabled(!babyVM.isFormValid)
                     }
-                    .disabled(!babyVM.isFormValid || babyVM.isLoading)
                 }
             }
+        }
+    }
+
+    private func save() {
+        guard let userId = authVM.currentUserId else { return }
+        Task {
+            await babyVM.addBaby(userId: userId)
+            if babyVM.errorMessage == nil { dismiss() }
         }
     }
 }

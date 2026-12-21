@@ -1,6 +1,18 @@
 import FirebaseFirestore
 import Foundation
 
+/// DiaryViewModel 이 의존하는 일기 R/W narrow protocol (ISP).
+protocol DiaryFirestoreProviding: Sendable {
+    func saveDiaryEntry(_ entry: DiaryEntry, userId: String) async throws
+    func fetchDiaryEntries(
+        userId: String, babyId: String, limit: Int, after cursor: DocumentSnapshot?
+    ) async throws -> (entries: [DiaryEntry], lastDocument: DocumentSnapshot?)
+    /// 서버 답을 기다린다(거부와 `.timedOut` 을 던진다).
+    func deleteDiaryEntry(_ entry: DiaryEntry, userId: String) async throws
+}
+
+extension FirestoreService: DiaryFirestoreProviding {}
+
 extension FirestoreService {
         // MARK: - Diary
 
@@ -50,12 +62,13 @@ extension FirestoreService {
     }
 
     func deleteDiaryEntry(_ entry: DiaryEntry, userId: String) async throws {
-        try await db.collection(FirestoreCollections.users)
-            .document(userId)
-            .collection(FirestoreCollections.babies)
-            .document(entry.babyId)
-            .collection(FirestoreCollections.diary)
-            .document(entry.id)
-            .delete()
+        try await deleteConfirmed(
+            db.collection(FirestoreCollections.users)
+                .document(userId)
+                .collection(FirestoreCollections.babies)
+                .document(entry.babyId)
+                .collection(FirestoreCollections.diary)
+                .document(entry.id)
+        )
     }
 }

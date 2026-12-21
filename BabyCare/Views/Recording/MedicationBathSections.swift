@@ -274,9 +274,15 @@ struct MedicationSection: View {
 // MARK: - BathSection (라이브 v2.8.6 폼 복원)
 
 struct BathSection: View {
+    @Environment(ActivityViewModel.self) private var activityVM
+
     let accentColor: Color
 
     var body: some View {
+        if activityVM.recordingDay == nil { timerCard }   // 지난 날은 시각만 적는다
+    }
+
+    private var timerCard: some View {
         VStack(spacing: 8) {
             TimerView(type: .bath, accentColor: accentColor)
                 .padding(.vertical, 4)

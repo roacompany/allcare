@@ -21,6 +21,8 @@ struct HealthStyleFavoriteCard: View {
     let unit: String?
     let supporting: String?
     let tint: Color
+    /// 아직 모르는 값 — 숫자 대신 빈 자리를 그린다(0 으로 보이거나 읽히지 않게).
+    let isWaiting: Bool
 
     init(
         icon: String,
@@ -28,7 +30,8 @@ struct HealthStyleFavoriteCard: View {
         value: String,
         unit: String? = nil,
         supporting: String? = nil,
-        tint: Color
+        tint: Color,
+        isWaiting: Bool = false
     ) {
         self.icon = icon
         self.title = title
@@ -36,6 +39,7 @@ struct HealthStyleFavoriteCard: View {
         self.unit = unit
         self.supporting = supporting
         self.tint = tint
+        self.isWaiting = isWaiting
     }
 
     var body: some View {
@@ -51,27 +55,31 @@ struct HealthStyleFavoriteCard: View {
                         .foregroundStyle(tint)
                 }
 
-                // Big value
-                HStack(alignment: .firstTextBaseline, spacing: 3) {  // Apple Health spec: 3pt off-grid baseline gap, 의도적 비-토큰
-                    Text(value)
-                        .font(.system(size: 28, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    if let unit = unit {
-                        Text(unit)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                Group {
+                    // Big value
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {  // Apple Health spec: 3pt off-grid baseline gap, 의도적 비-토큰
+                        Text(value)
+                            .font(.system(size: 28, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        if let unit = unit {
+                            Text(unit)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    // Supporting (timestamp)
+                    if let supporting = supporting {
+                        Text(supporting)
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
                     }
                 }
-
-                // Supporting (timestamp)
-                if let supporting = supporting {
-                    Text(supporting)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                }
+                .redacted(reason: isWaiting ? .placeholder : [])
+                .accessibilityHidden(isWaiting)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 

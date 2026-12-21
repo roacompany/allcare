@@ -429,8 +429,7 @@ enum PDFReportService {
             at: CGPoint(x: margin, y: y), width: contentWidth
         ); y += 8
 
-        let ageMonths = Calendar.current.dateComponents([.month], from: baby.birthDate, to: latest.date).month ?? 0
-        let clampedAge = max(0, min(24, ageMonths))
+        let clampedAge = max(0, min(24, baby.ageInMonths(at: latest.date)))
 
         if let weight = latest.weight,
            let pct = PercentileCalculator.percentile(value: weight, ageMonths: clampedAge, gender: baby.gender, metric: .weight) {

@@ -4,7 +4,7 @@ import Foundation
 /// Baby와 독립된 생명주기. FeatureFlag=false일 때도 VM은 항상 로드 가능 (테스트 용이성).
 /// View에서 진입 지점 1곳에서만 FeatureFlag 분기 강제.
 @MainActor @Observable
-final class PregnancyViewModel {
+final class PregnancyViewModel: UserScoped {
     var activePregnancy: Pregnancy?
     var archivedPregnancies: [Pregnancy] = []
     var kickSessions: [KickSession] = []

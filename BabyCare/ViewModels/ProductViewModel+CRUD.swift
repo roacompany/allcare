@@ -113,16 +113,12 @@ extension ProductViewModel {
         }
     }
 
-    func deleteProduct(_ product: BabyProduct, userId: String) async {
-        let backup = products
-        products.removeAll { $0.id == product.id }
-
-        do {
+    /// 돌려주는 글 = 안 된 까닭(nil = 지워졌다).
+    func deleteProduct(_ product: BabyProduct, userId: String) async -> String? {
+        let rejection = await optimisticDelete(product.id, in: \.products) {
             try await firestoreService.deleteProduct(product.id, userId: userId)
-        } catch {
-            products = backup // 롤백
-            errorMessage = "삭제에 실패했습니다."
         }
+        return rejection.map { _ in "용품을 지우지 못했습니다. 잠시 후 다시 시도해 주세요." }
     }
 
     func toggleActive(_ product: BabyProduct, userId: String) async {
@@ -171,6 +167,15 @@ extension ProductViewModel {
     func deductFromProduct(_ product: BabyProduct, userId: String, recordedAmount: Int? = nil) async {
         let amount = recordedAmount ?? product.effectiveUnit.stepAmount
         await useProduct(product, amount: amount, userId: userId)
+    }
+
+    /// 추천 목록(`catalog`)은 누구에게나 같은 것이라 둔다.
+    func reset() {
+        products = []
+        searchText = ""
+        selectedCategory = nil
+        showAddProduct = false
+        resetForm()
     }
 
     func resetForm() {

@@ -87,7 +87,7 @@ struct ActivityEditSheet: View {
                                 get: { editedEndTime ?? editedStartTime },
                                 set: { editedEndTime = $0 }
                             ),
-                            in: editedStartTime...Date(),
+                            in: RecordForm.endRange(from: editedStartTime, now: Date()),
                             displayedComponents: [.date, .hourAndMinute]
                         )
                     }
@@ -115,7 +115,7 @@ struct ActivityEditSheet: View {
                                     get: { editedEndTime ?? Date() },
                                     set: { editedEndTime = $0 }
                                 ),
-                                in: editedStartTime...Date(),
+                                in: RecordForm.endRange(from: editedStartTime, now: Date()),
                                 displayedComponents: [.date, .hourAndMinute]
                             )
                         }

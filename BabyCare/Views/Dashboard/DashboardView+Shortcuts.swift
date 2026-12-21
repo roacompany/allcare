@@ -87,7 +87,9 @@ extension DashboardView {
 
     @ViewBuilder
     var predictionSection: some View {
-        if let predictionText = activityVM.nextFeedingText {
+        // 받는 중이면 자리만 잡는다(글은 가려진다) — 「수유 기록을 추가하면 …」이 잠깐 스치지 않게
+        let isWaiting = activityVM.isWaitingForRecords
+        if let predictionText = isWaiting ? "약 2시간 후" : activityVM.nextFeedingText {
             HStack(spacing: 12) {
                 Image(systemName: activityVM.isFeedingOverdue
                        ? "exclamationmark.circle.fill"
@@ -99,12 +101,16 @@ extension DashboardView {
                     Text("다음 수유 예상")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text(predictionText)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(activityVM.isFeedingOverdue ? .red : .primary)
-                    Text(activityVM.nextFeedingSubtitle)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    Group {
+                        Text(predictionText)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(activityVM.isFeedingOverdue ? .red : .primary)
+                        Text(activityVM.nextFeedingSubtitle)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .redacted(reason: isWaiting ? .placeholder : [])
+                    .accessibilityHidden(isWaiting)
                 }
 
                 Spacer()
@@ -177,7 +183,8 @@ extension DashboardView {
                     value: "\(activityVM.todayFeedingCount)",
                     unit: "회",
                     supporting: feedingSupportingText,
-                    tint: AppColors.feedingColor
+                    tint: AppColors.feedingColor,
+                    isWaiting: activityVM.isWaitingForRecords
                 )
             }
             .buttonStyle(.plain)
@@ -190,7 +197,8 @@ extension DashboardView {
                     title: "수면",
                     value: sleepValueText,
                     supporting: sleepSupportingText,
-                    tint: AppColors.sleepColor
+                    tint: AppColors.sleepColor,
+                    isWaiting: activityVM.isWaitingForRecords
                 )
             }
             .buttonStyle(.plain)
@@ -204,7 +212,8 @@ extension DashboardView {
                     value: "\(activityVM.todayDiaperCount)",
                     unit: "회",
                     supporting: diaperSupportingText,
-                    tint: AppColors.diaperColor
+                    tint: AppColors.diaperColor,
+                    isWaiting: activityVM.isWaitingForRecords
                 )
             }
             .buttonStyle(.plain)

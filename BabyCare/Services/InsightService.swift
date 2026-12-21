@@ -54,7 +54,7 @@ struct DashboardInsight: Identifiable {
 /// - `InsightService+Cards.swift`: 대시보드 카드 빌더(재구매/수유/수면/건강/마일스톤/접종/수면퇴행) + helper
 /// - `InsightService+Highlights.swift`: 주간 하이라이트 v2(topHighlights/sparklineData/allowlist)
 @MainActor @Observable
-final class InsightService {
+final class InsightService: UserScoped {
 
     // MARK: - Published State
 
@@ -71,6 +71,13 @@ final class InsightService {
     private(set) var weeklySnapshots: [WeeklyMetricSnapshot] = []
 
     // MARK: - Public API
+
+    /// 앞 아기 · 나간 사람의 카드를 비운다.
+    func reset() {
+        insights = []
+        highlightContext = nil
+        weeklySnapshots = []
+    }
 
     /// 인사이트를 갱신합니다.
     /// - Parameters:

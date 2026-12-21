@@ -4,6 +4,7 @@ import UIKit
 
 struct BabyDetailView: View {
     @Environment(BabyViewModel.self) private var babyVM
+    @Environment(ActivityViewModel.self) private var activityVM
     @Environment(AuthViewModel.self) private var authVM
     @Environment(\.dismiss) private var dismiss
 
@@ -135,6 +136,10 @@ struct BabyDetailView: View {
                     guard let currentUserId = authVM.currentUserId else { return }
                     // 주인만 지운다 — 공유받은 아기면 뷰모델이 아무것도 지우지 않는다(2026-11-14 검토)
                     await babyVM.deleteBaby(baby, currentUserId: currentUserId)
+                    // 지우기가 끝났으면(실패하면 목록에 되돌아온다) 그 아기의 도는 타이머도 끝낸다 — 저장할 곳이 없다
+                    if !babyVM.babies.contains(where: { $0.id == baby.id }) {
+                        activityVM.discardRunningTimer(ofBaby: baby.id)
+                    }
                     dismiss()
                 }
             }

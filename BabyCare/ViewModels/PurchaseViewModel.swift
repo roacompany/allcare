@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor @Observable
-final class PurchaseViewModel {
+final class PurchaseViewModel: UserScoped {
     var records: [PurchaseRecord] = []
     var isLoading = false
     var errorMessage: String?
@@ -126,6 +126,12 @@ final class PurchaseViewModel {
     }
 
     // MARK: - CRUD
+
+    func reset() {
+        records = []
+        editingRecord = nil
+        errorMessage = nil
+    }
 
     func loadRecords(userId: String) async {
         isLoading = true

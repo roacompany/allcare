@@ -6,9 +6,16 @@ struct CalendarView: View {
     @Environment(BabyViewModel.self) var babyVM
     @Environment(AuthViewModel.self) var authVM
     @Environment(TodoViewModel.self) var todoVM
+    @Environment(HealthViewModel.self) var healthVM
 
     @State var editingActivity: Activity?
+    /// 「삭제」를 눌렀다 — 지울지 묻는 중.
+    @State var deletingActivity: Activity?
+    /// 지우기 · 고치기가 안 된 까닭.
+    @State var failureReason: String?
     @State var showRecording = false
+    @State var showUpcomingChoice = false
+    @State var upcomingSheet: UpcomingSheet?
     @State var showBabySelector = false
 
     let weekdays = ["월", "화", "수", "목", "금", "토", "일"]
@@ -61,9 +68,12 @@ struct CalendarView: View {
                     }
                 }
             }
-            .task { await loadData() }
+            .task {
+                calendarVM.followToday()
+                await loadData()
+            }
             .onChange(of: calendarVM.currentMonth) {
-                Task { await loadMonthData() }
+                Task { await loadWeek() }
             }
             .onChange(of: calendarVM.selectedDate) {
                 AnalyticsService.shared.trackEvent(AnalyticsEvents.calendarDateSelect)
@@ -73,16 +83,7 @@ struct CalendarView: View {
                 Task { await loadData() }
             }
             .sheet(item: $editingActivity) { activity in
-                ActivityEditSheet(activity: activity) { updated in
-                    Task {
-                        guard let currentUserId = authVM.currentUserId else { return }
-                        let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
-                        await activityVM.updateActivity(updated, userId: dataUserId)
-                        if let index = calendarVM.activitiesForDate.firstIndex(where: { $0.id == updated.id }) {
-                            calendarVM.activitiesForDate[index] = updated
-                        }
-                    }
-                }
+                ActivityEditSheet(activity: activity) { change(activity, to: $0) }
                 .presentationDetents([.medium])
                 .onAppear {
                     // category = 영어 rawValue (한글 displayName 금지)
@@ -94,11 +95,13 @@ struct CalendarView: View {
             }
             .sheet(isPresented: $showRecording, onDismiss: {
                 activityVM.resetForm()
-                Task { await loadDateData() }
+                Task { await loadData() }   // 새로 적은 날에 점도 찍힌다
             }) {
                 // ＋탭과 같은 기록 폼(라이브 v2.8.6) — 캘린더만 다른 UI를 여는 불일치 제거.
                 RecordingView(isPresented: $showRecording, initialCategory: nil)
             }
+            .deleteQuestion($deletingActivity, text: DeleteQuestion.record) { change($0, to: nil) }
+            .failureAlert($failureReason)
         }
     }
 }

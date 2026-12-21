@@ -248,7 +248,7 @@ extension ProductDetailView {
                 }
 
                 Button(role: .destructive) {
-                    showDeleteAlert = true
+                    deletingProduct = product
                 } label: {
                     Label("삭제", systemImage: "trash")
                 }

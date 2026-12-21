@@ -10,6 +10,7 @@ struct ContentView: View {
     @Environment(AnnouncementViewModel.self) private var announcementVM
     @Environment(PregnancyViewModel.self) private var pregnancyVM
     @Environment(HealthViewModel.self) private var healthVM
+    @Environment(CalendarViewModel.self) private var calendarVM
     @State private var selectedTab: Int = {
         if let tabArg = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("UI_TESTING_TAB=") }),
            let tab = Int(tabArg.replacingOccurrences(of: "UI_TESTING_TAB=", with: "")) {
@@ -20,6 +21,10 @@ struct ContentView: View {
     @State private var reorderProduct: BabyProduct?
     @State private var showRecording = false
     @State private var initialRecordingCategory: Activity.ActivityCategory?
+    /// 처음 열 기록 종류 — 배너에서 도는 타이머의 창을 열 때(그 칸까지).
+    @State private var initialRecordingType: Activity.ActivityType?
+    /// 도는 타이머가 지금 고르지 않은 아기 것일 때 알리는 말(쌍둥이) — 몰래 아기를 바꾸지 않는다.
+    @State private var otherBabyTimerNotice: OtherBabyTimerNotice?
     /// 「더 보기」에서 연 화면(여행 칸이 켜졌을 때 건강·설정이 여기로 들어간다).
     @State private var moreSelection: MoreItem?
     @State private var travelRouter = TravelSpaceRouter.shared
@@ -121,10 +126,7 @@ struct ContentView: View {
                 await FirestoreService.shared.updateLastAccessedAt(userId: userId)
             }
         }
-        .onChange(of: babyVM.selectedBaby?.id) { _, _ in
-            // 시리는 앱 화면 없이 도는 별도 진입점 — 어디에 기록할지를 App Group 에 남긴다.
-            babyVM.publishSiriContext(currentUserId: authVM.currentUserId)
-        }
+        .onChange(of: babyVM.selectedBaby) { _, _ in followSelectedBaby() }
         .onChange(of: pregnancyVM.pendingOrphan) { _, orphan in
             // DP-4: pending 1개 orphan 감지 시 모달 표시.
             // babyVM.hasInitialLoad guard: 로딩 경쟁 방지.
@@ -153,6 +155,9 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
+                // 앱 밖에서(시리 「잠들었어」·「깼어」) 켜고 끈 타이머를 따라간다 — 기억하는 곳이 정본
+                activityVM.syncRunningTimerFromStore()
+                calendarVM.followToday()
                 presentAutoReviewIfClean()
                 scheduleWeeklyInsightIfNeeded()
                 // 백그라운드에서 돌아올 때 pending orphan 재체크 (PLAN P2-2)
@@ -193,17 +198,19 @@ struct ContentView: View {
                 ProductDetailView(product: product)
             }
         }
-        .alert("다음 투약 알림", isPresented: Binding(
-            get: { activityVM.medicationPromptPending },
-            set: { if !$0 { activityVM.dismissMedicationPrompt() } }
-        )) {
-            Button("알림 켜기") {
-                activityVM.enableMedicationReminder(babyName: babyVM.selectedBaby?.name ?? "아기")
-            }
-            Button("나중에", role: .cancel) {}
-        } message: {
-            Text("다음 투약 시간에 알림을 받을까요? 설정 > 알림에서 언제든 바꿀 수 있어요.")
-        }
+        .medicationQuestion(activityVM, babyName: babyVM.selectedBaby?.name, isOnTop: !activityVM.isRecordingWindowOpen)
+    }
+
+    // MARK: - 고른 아기
+
+    /// 고른 아기가 정해지거나 바뀌었다(이름 · 생일을 고친 때도) — 어느 화면에서 바꿨든 여기서 한 번에 따라간다.
+    private func followSelectedBaby() {
+        // 시리는 앱 화면 없이 도는 별도 진입점 — 어디에 기록할지를 App Group 에 남긴다.
+        babyVM.publishSiriContext(currentUserId: authVM.currentUserId)
+        guard let baby = babyVM.selectedBaby, let userId = babyVM.resolvedUserId(auth: authVM) else { return }
+        healthVM.loadAll(userId: userId, baby: baby)
+        calendarVM.show(babyId: baby.id)
+        activityVM.loadTodayActivities(userId: userId, baby: baby)
     }
 
     // MARK: - App Review Prompt (초크포인트)
@@ -325,6 +332,7 @@ struct ContentView: View {
 
         switch destination {
         case .record, .recordCategory:
+            guard !AppState.shared.isTypingInWindow else { return }   // 쓰던 창을 그대로 보인다
             // 위젯의 수유·수면·기저귀 단추는 그 칸으로 연다(칸 없는 「기록」은 기본 칸)
             initialRecordingCategory = destination.recordingCategory
             showRecording = true
@@ -346,7 +354,7 @@ struct ContentView: View {
             }
             Task {
                 await activityVM.quickSave(userId: dataUserId, currentUserId: currentUserId, babyId: baby.id, type: activityType)
-                activityVM.syncWidgetData(babyName: baby.name, babyAge: baby.ageText)
+                activityVM.syncWidgetData()
             }
         }
     }
@@ -420,6 +428,18 @@ struct ContentView: View {
         } else {
             selectedTab = 3
         }
+    }
+
+    /// 배너에서 도는 타이머의 기록 창을 연다 — 그 종류의 칸까지. 다른 아기 것이면 알리기만 한다(아기를 몰래 바꾸지 않는다).
+    private func openRunningTimerForm(_ running: RunningTimer) {
+        if let babyId = running.owner?.babyId, let selected = babyVM.selectedBaby?.id, babyId != selected {
+            let name = babyVM.babies.first { $0.id == babyId }?.name ?? "다른 아기"
+            otherBabyTimerNotice = OtherBabyTimerNotice(running: running, babyName: name)
+            return
+        }
+        initialRecordingCategory = running.type.category
+        initialRecordingType = running.type
+        showRecording = true
     }
 
     /// 설정 화면으로 — 여행 칸이 켜져 있으면 「더 보기 > 설정」.
@@ -518,8 +538,18 @@ struct ContentView: View {
         .sheet(isPresented: $showRecording, onDismiss: {
             activityVM.resetForm()
             initialRecordingCategory = nil
+            initialRecordingType = nil
         }) {
-            RecordingView(isPresented: $showRecording, initialCategory: initialRecordingCategory)
+            RecordingView(isPresented: $showRecording, initialCategory: initialRecordingCategory,
+                          initialType: initialRecordingType)
+        }
+        .alert(otherBabyTimerNotice?.title ?? "", isPresented: Binding(
+            get: { otherBabyTimerNotice != nil },
+            set: { if !$0 { otherBabyTimerNotice = nil } }
+        ), presenting: otherBabyTimerNotice) { _ in
+            Button("확인", role: .cancel) {}
+        } message: { notice in
+            Text(notice.message)
         }
         // 여행 공간 — 전체 화면이지만 아래에서 올라오지 않고 제자리에서 바뀐다(열고 닫기 모두 애니메이션 없음 · 설계 §7).
         // 겹치기(ZStack)는 아래 베이비케어 바가 화면 읽기에 남아 「여행」이 둘로 읽혔다(UI 테스트로 확인) → 전체 화면 유지.
@@ -528,9 +558,8 @@ struct ContentView: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
-                FloatingTimerBanner { category in
-                    initialRecordingCategory = category
-                    showRecording = true
+                FloatingTimerBanner { running in
+                    openRunningTimerForm(running)
                 }
                 FloatingMiniPlayer()
             }
@@ -554,7 +583,8 @@ struct ContentView: View {
             }
             .animation(.easeInOut, value: InfoToastCenter.shared.message)
         }
-        .onChange(of: InfoToastCenter.shared.message) { _, newValue in
+        // 첫 아기를 등록하면 이 화면은 안내가 뜬 채로 처음 나온다 — 그때도 2.5초를 센다(initial).
+        .onChange(of: InfoToastCenter.shared.message, initial: true) { _, newValue in
             // 2.5초 후 자동 소거 — 대기 중 새 토스트가 떴으면 유지 (dismiss가 문구 비교로 가드)
             guard let shown = newValue else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {

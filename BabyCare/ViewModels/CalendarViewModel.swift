@@ -9,10 +9,14 @@ enum CalendarEventType: Hashable {
 }
 
 @MainActor @Observable
-final class CalendarViewModel {
+final class CalendarViewModel: UserScoped {
     var selectedDate = Date()
     var currentMonth = Date()
+    /// 마지막으로 본 오늘.
+    private var today = Date().startOfDay
     var activitiesForDate: [Activity] = []
+    /// 들고 있는 점과 목록이 어느 아기 것인가(쌍둥이).
+    private(set) var shownBabyId: String?
     var hospitalVisitsForDate: [HospitalVisit] = []
     var vaccinationsForDate: [Vaccination] = []
     var todosForDate: [TodoItem] = []
@@ -21,10 +25,52 @@ final class CalendarViewModel {
     var isLoadingDate = false
     var errorMessage: String?
 
-    private let firestoreService = FirestoreService.shared
-    private var allMonthHospitalVisits: [HospitalVisit] = []
-    private var allMonthVaccinations: [Vaccination] = []
+    private let activities: ActivityFirestoreProviding
+    private let health: HealthFirestoreProviding
+    private let todos: TodoFirestoreProviding
+    private var allHospitalVisits: [HospitalVisit] = []
+    private var allVaccinations: [Vaccination] = []
     private var allTodos: [TodoItem] = []
+
+    init(
+        activities: ActivityFirestoreProviding = FirestoreService.shared,
+        health: HealthFirestoreProviding = FirestoreService.shared,
+        todos: TodoFirestoreProviding = FirestoreService.shared
+    ) {
+        self.activities = activities
+        self.health = health
+        self.todos = todos
+    }
+
+    /// 이 아기의 캘린더를 보기 시작한다 — 다른 아기를 보고 있었으면 그 점과 목록을 바로 비운다(답을 기다리지 않는다).
+    func show(babyId: String) {
+        guard babyId != shownBabyId else { return }
+        if shownBabyId != nil {
+            clearRecords()
+            isLoadingDate = true   // 비워 둔 하루는 「기록 없음」이 아니라 모르는 것이다 — 이어서 불러온다
+        }
+        shownBabyId = babyId
+    }
+
+    func reset() {
+        shownBabyId = nil   // 늦게 온 답도 버린다
+        clearRecords()
+        goToToday()
+        isLoading = false
+        isLoadingDate = false
+        errorMessage = nil
+    }
+
+    private func clearRecords() {
+        eventDots = [:]
+        activitiesForDate = []
+        hospitalVisitsForDate = []
+        vaccinationsForDate = []
+        todosForDate = []
+        allHospitalVisits = []
+        allVaccinations = []
+        allTodos = []
+    }
 
     // MARK: - Daily Summary (선택 날짜 기준)
 
@@ -138,9 +184,17 @@ final class CalendarViewModel {
         currentMonth = Calendar.current.date(byAdding: .month, value: 1, to: currentMonth) ?? currentMonth
     }
 
-    func goToToday() {
-        currentMonth = Date()
-        selectedDate = Date()
+    func goToToday(now: Date = Date()) {
+        today = now.startOfDay
+        currentMonth = now
+        selectedDate = now
+    }
+
+    /// 날짜가 바뀌었으면 「오늘」을 따라간다 — 사람이 고른 다른 날은 그대로 둔다.
+    /// 🩸 앱을 켠 채 자정을 넘기면 고른 날이 어제에 머물러, + 로 적은 기록이 어제로 들어갔다.
+    func followToday(now: Date = Date()) {
+        guard now.startOfDay != today else { return }
+        if selectedDate.startOfDay == today { goToToday(now: now) } else { today = now.startOfDay }
     }
 
     // MARK: - Event Dots Builder
@@ -158,147 +212,107 @@ final class CalendarViewModel {
         return dots
     }
 
+    /// 그 주의 점 — 기록은 걸친 날마다, 병원 · 접종 · 할 일은 그 날짜에.
+    static func weekDots(
+        activities: [Activity], visits: [HospitalVisit], vaccinations: [Vaccination], todos: [TodoItem],
+        from start: Date, to end: Date
+    ) -> [Date: Set<CalendarEventType>] {
+        var dots = eventDots(forActivities: activities)
+        func mark(_ date: Date?, _ event: CalendarEventType) {
+            guard let date, date >= start, date <= end else { return }
+            dots[date.startOfDay, default: []].insert(event)
+        }
+        visits.forEach { mark($0.visitDate, .hospitalVisit) }
+        vaccinations.forEach { mark($0.scheduledDate, .vaccination) }
+        todos.forEach { mark($0.dueDate, .todo) }
+        return dots
+    }
+
     // MARK: - Week Data Loading
 
-    func loadWeekActivities(userId: String, babyId: String) async {
-        let calendar = Calendar.current
+    /// 한 주의 점을 불러온다 — 넷 가운데 하나를 못 불러와도 나머지는 찍힌다.
+    /// 🩸 점검표 178: 할 일은 본인만 읽는데 아기 주인의 자리에 묻고, 넷을 한 묶음으로 기다려 초대받은 가족의 캘린더에 점이 하나도 없었다.
+    /// - Parameters:
+    ///   - userId: 그 아기의 기록이 있는 자리(가족 공유면 아기 주인).
+    ///   - currentUserId: 로그인한 사람 — 할 일은 저마다 자기 것이다.
+    func loadWeekActivities(userId: String, babyId: String, currentUserId: String) async {
+        show(babyId: babyId)
         let start = currentWeekStart
-        guard let end = calendar.date(byAdding: .day, value: 6, to: start) else { return }
-
+        let end = start.adding(days: 6).endOfDay
         isLoading = true
-        defer { isLoading = false }
 
+        async let fetchActs = answer("기록") { [activities] in
+            // -1d: 전날 밤 시작한 자정 넘김 기록의 첫날 dot 포함
+            try await activities.fetchActivities(userId: userId, babyId: babyId, from: start.adding(days: -1), to: end)
+        }
+        async let fetchVisits = answer("병원") { [health] in try await health.fetchHospitalVisits(userId: userId, babyId: babyId) }
+        async let fetchVax = answer("접종") { [health] in try await health.fetchVaccinations(userId: userId, babyId: babyId) }
+        async let fetchTodos = answer("할 일") { [todos] in try await todos.fetchTodos(userId: currentUserId) }
+        let (records, visits, vaccinations, todoItems) = await (fetchActs, fetchVisits, fetchVax, fetchTodos)
+
+        guard shownBabyId == babyId, currentWeekStart == start else { return }   // 그사이 다른 아기 · 다른 주를 부르고 있다
+        isLoading = false
+        if let visits { allHospitalVisits = visits }
+        if let vaccinations { allVaccinations = vaccinations }
+        if let todoItems { allTodos = todoItems }
+        eventDots = Self.weekDots(activities: records ?? [], visits: allHospitalVisits, vaccinations: allVaccinations,
+                                  todos: allTodos, from: start, to: end)
+        if records == nil { errorMessage = "주간 데이터 로드 실패. 잠시 후 다시 시도해 주세요." }
+    }
+
+    /// 하나를 못 불러와도 나머지는 보인다 — 못 불러온 것은 nil.
+    private func answer<T: Sendable>(_ what: String, _ fetch: @Sendable () async throws -> T?) async -> T? {
         do {
-            async let fetchActs = firestoreService.fetchActivities(
-                userId: userId, babyId: babyId,
-                from: start.startOfDay.adding(days: -1), to: end.endOfDay   // -1d: 전날 밤 시작한 자정 넘김 기록의 첫날 dot 포함
-            )
-            async let fetchVisits = firestoreService.fetchHospitalVisits(userId: userId, babyId: babyId)
-            async let fetchVax = firestoreService.fetchVaccinations(userId: userId, babyId: babyId)
-            async let fetchTodos = firestoreService.fetchTodos(userId: userId)
-
-            let (activities, visits, vaccinations, todos) = try await (fetchActs, fetchVisits, fetchVax, fetchTodos)
-
-            allMonthHospitalVisits = visits
-            allMonthVaccinations = vaccinations
-            allTodos = todos
-
-            var dots = Self.eventDots(forActivities: activities)
-
-            for visit in visits where visit.visitDate >= start.startOfDay && visit.visitDate <= end.endOfDay {
-                dots[visit.visitDate.startOfDay, default: []].insert(.hospitalVisit)
-            }
-            for vax in vaccinations where vax.scheduledDate >= start.startOfDay && vax.scheduledDate <= end.endOfDay {
-                dots[vax.scheduledDate.startOfDay, default: []].insert(.vaccination)
-            }
-            for todo in todos {
-                if let due = todo.dueDate, due >= start.startOfDay && due <= end.endOfDay {
-                    dots[due.startOfDay, default: []].insert(.todo)
-                }
-            }
-
-            eventDots = dots
+            return try await fetch()
         } catch {
-            logSilent("주간 데이터 로드 실패", error: error, logger: AppLogger.firestore)
-            errorMessage = "주간 데이터 로드 실패. 잠시 후 다시 시도해 주세요."
+            logSilent("캘린더 \(what) 불러오기 실패", error: error, logger: AppLogger.firestore)
+            return nil
         }
     }
 
-    func selectDate(_ date: Date) {
+    // MARK: - 고치기 · 지우기
+
+    /// 이 날 목록을 먼저 바꾸고(nil = 뺀다 · 다른 날로 고치면 여기서는 빠진다) 저장을 기다린다. 안 되면 그 기록만 제자리로 돌린다.
+    /// - Returns: 안 된 까닭(nil = 됐다).
+    func change(_ activity: Activity, to updated: Activity?, save: () async -> String?) async -> String? {
+        let day = selectedDate.startOfDay
+        let babyId = shownBabyId
+        let shown = updated.flatMap { ActivityDayAttribution.overlaps($0, day: day) ? $0 : nil }
+        let undo = ListUndo(&activitiesForDate, id: activity.id, to: shown)
+        let failure = await save()
+        // 기다리는 사이 다른 날 · 다른 아기로 옮겼거나 로그아웃했으면 그 목록에 넣지 않는다
+        if failure != nil, selectedDate.startOfDay == day, shownBabyId == babyId {
+            undo?.putBack(in: &activitiesForDate)
+        }
+        return failure
+    }
+
+    func selectDate(_ date: Date, now: Date = Date()) {
         selectedDate = date
+        today = now.startOfDay   // 자정 뒤에 고른 어제는 「오늘이던 날」이 아니라 사람이 고른 날이다
     }
 
     // MARK: - Data Loading
 
-    func loadMonthActivities(userId: String, babyId: String) async {
-        let calendar = Calendar.current
-        guard let startOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: currentMonth)),
-              let endOfMonth = calendar.date(byAdding: DateComponents(month: 1, day: -1), to: startOfMonth)
-        else { return }
-
-        isLoading = true
-        defer { isLoading = false }
-
-        do {
-            async let fetchActs = firestoreService.fetchActivities(
-                userId: userId, babyId: babyId,
-                from: startOfMonth.startOfDay.adding(days: -1), to: endOfMonth.endOfDay   // -1d: 전월 말일 밤 시작한 자정 넘김 기록의 1일 dot 포함
-            )
-            async let fetchVisits = firestoreService.fetchHospitalVisits(userId: userId, babyId: babyId)
-            async let fetchVax = firestoreService.fetchVaccinations(userId: userId, babyId: babyId)
-            async let fetchTodos = firestoreService.fetchTodos(userId: userId)
-
-            let (activities, visits, vaccinations, todos) = try await (fetchActs, fetchVisits, fetchVax, fetchTodos)
-
-            allMonthHospitalVisits = visits
-            allMonthVaccinations = vaccinations
-            allTodos = todos
-
-            var dots = Self.eventDots(forActivities: activities)
-
-            for visit in visits {
-                let day = visit.visitDate.startOfDay
-                if day >= startOfMonth.startOfDay && day <= endOfMonth.endOfDay {
-                    dots[day, default: []].insert(.hospitalVisit)
-                }
-                if let next = visit.nextVisitDate {
-                    let nextDay = next.startOfDay
-                    if nextDay >= startOfMonth.startOfDay && nextDay <= endOfMonth.endOfDay {
-                        dots[nextDay, default: []].insert(.hospitalVisit)
-                    }
-                }
-            }
-
-            for vax in vaccinations {
-                let scheduledDay = vax.scheduledDate.startOfDay
-                if scheduledDay >= startOfMonth.startOfDay && scheduledDay <= endOfMonth.endOfDay {
-                    dots[scheduledDay, default: []].insert(.vaccination)
-                }
-                if let administered = vax.administeredDate {
-                    let admDay = administered.startOfDay
-                    if admDay >= startOfMonth.startOfDay && admDay <= endOfMonth.endOfDay {
-                        dots[admDay, default: []].insert(.vaccination)
-                    }
-                }
-            }
-
-            // 할 일 dots
-            for todo in todos {
-                if let dueDate = todo.dueDate {
-                    let day = dueDate.startOfDay
-                    if day >= startOfMonth.startOfDay && day <= endOfMonth.endOfDay {
-                        dots[day, default: []].insert(.todo)
-                    }
-                }
-            }
-
-            eventDots = dots
-        } catch {
-            errorMessage = "캘린더 데이터를 불러오지 못했습니다."
-        }
-    }
-
     func loadActivitiesForDate(userId: String, babyId: String) async {
-        isLoadingDate = true
-        defer { isLoadingDate = false }
-
+        show(babyId: babyId)
         let selectedDay = selectedDate.startOfDay
-
-        do {
-            activitiesForDate = try await firestoreService.fetchActivities(
-                userId: userId, babyId: babyId, date: selectedDate
-            )
-        } catch {
-            activitiesForDate = []
-            errorMessage = "해당 날짜의 기록을 불러오지 못했습니다."
+        isLoadingDate = true
+        let records = await answer("하루 기록") { [activities] in
+            try await activities.fetchActivities(userId: userId, babyId: babyId, date: selectedDay)
         }
 
-        hospitalVisitsForDate = allMonthHospitalVisits.filter {
+        guard shownBabyId == babyId, selectedDate.startOfDay == selectedDay else { return }   // 그사이 다른 아기 · 다른 날을 부르고 있다
+        isLoadingDate = false
+        activitiesForDate = records ?? []
+        if records == nil { errorMessage = "해당 날짜의 기록을 불러오지 못했습니다." }
+
+        hospitalVisitsForDate = allHospitalVisits.filter {
             $0.visitDate.startOfDay == selectedDay ||
             ($0.nextVisitDate?.startOfDay == selectedDay)
         }.sorted { $0.visitDate < $1.visitDate }
 
-        vaccinationsForDate = allMonthVaccinations.filter {
+        vaccinationsForDate = allVaccinations.filter {
             $0.scheduledDate.startOfDay == selectedDay ||
             ($0.administeredDate?.startOfDay == selectedDay)
         }.sorted { $0.scheduledDate < $1.scheduledDate }

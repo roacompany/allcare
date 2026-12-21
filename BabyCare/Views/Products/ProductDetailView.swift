@@ -7,7 +7,8 @@ struct ProductDetailView: View {
     @Environment(AuthViewModel.self) var authVM
     @Environment(\.dismiss) var dismiss
 
-    @State var showDeleteAlert = false
+    /// 「용품 삭제」를 눌렀다 — 지울지 묻는 중.
+    @State var deletingProduct: BabyProduct?
     @State var useAmount = 1
     @State var showSafari = false
     @State var safariURL: URL?
@@ -22,17 +23,14 @@ struct ProductDetailView: View {
         }
         .navigationTitle(product.category.displayName)
         .navigationBarTitleDisplayMode(.inline)
-        .alert("용품 삭제", isPresented: $showDeleteAlert) {
-            Button("취소", role: .cancel) {}
-            Button("삭제", role: .destructive) {
-                Task {
-                    guard let userId = authVM.currentUserId else { return }
-                    await productVM.deleteProduct(product, userId: userId)
-                    dismiss()
+        .deleteQuestion($deletingProduct, text: DeleteQuestion.product) { product in
+            guard let userId = authVM.currentUserId else { return }
+            dismiss()   // 화면은 바로 닫는다 — 안 되면 닫힌 뒤에도 보이는 안내로 알린다
+            Task {
+                if let reason = await productVM.deleteProduct(product, userId: userId) {
+                    InfoToastCenter.shared.show(reason)
                 }
             }
-        } message: {
-            Text("'\(product.name)'을(를) 삭제하시겠습니까?")
         }
         .sheet(isPresented: $showSafari, onDismiss: {
             showPurchaseConfirmAlert = true

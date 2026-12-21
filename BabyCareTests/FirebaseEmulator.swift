@@ -75,6 +75,7 @@ enum FirebaseEmulator {
         db.useEmulator(withHost: host, port: firestorePort)
         let settings = db.settings
         settings.cacheSettings = MemoryCacheSettings() // 시험 사이에 기기 캐시가 남지 않게
+        settings.isSSLEnabled = false // useEmulator 가 끄지 않는다 — 켜져 있으면 에뮬레이터에 한 번도 닿지 못한다(2026-12-20 처음 돌려 보고 앎)
         db.settings = settings
         let person = Person(app: app, service: FirestoreService(db: db))
         people[name] = person

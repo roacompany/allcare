@@ -2,13 +2,18 @@ import Foundation
 import Security
 
 @MainActor @Observable
-final class AIAdviceViewModel {
+final class AIAdviceViewModel: UserScoped {
     var messages: [ChatMessage] = []
     var inputText = ""
     var isLoading = false
     var errorMessage: String?
 
     private static let apiKeyKey = "ai_api_key"
+    private let ask: AIService.Ask
+
+    init(ask: @escaping AIService.Ask = AIService.ask) {
+        self.ask = ask
+    }
 
     var apiKey: String {
         get {
@@ -101,7 +106,7 @@ final class AIAdviceViewModel {
 
     func buildSystemPrompt(baby: Baby?) -> String {
         guard let baby else { return baseSystemPrompt }
-        let ageMonths = Calendar.current.dateComponents([.month], from: baby.birthDate, to: Date()).month ?? 0
+        let ageMonths = baby.ageInMonths()
         var context = "현재 상담 중인 아기 정보:\n"
         context += "- 이름: \(baby.name)\n"
         context += "- 나이: \(ageMonths)개월\n"
@@ -112,6 +117,8 @@ final class AIAdviceViewModel {
     // MARK: - Send
 
     var currentBaby: Baby?
+    /// 대화를 비울 때마다 오른다 — 묻는 사이 비웠거나 로그아웃했으면 그 답은 버린다.
+    private var conversation = 0
 
     func send(_ text: String? = nil) async {
         let content = text ?? inputText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -124,7 +131,9 @@ final class AIAdviceViewModel {
         let userMessage = ChatMessage(role: .user, content: content)
         messages.append(userMessage)
         inputText = ""
+        let mine = conversation
         isLoading = true
+        defer { if conversation == mine { isLoading = false } }
         errorMessage = nil
 
         do {
@@ -135,23 +144,27 @@ final class AIAdviceViewModel {
                 )
             }
 
-            let response = try await AIService.ask(
-                messages: apiMessages,
-                systemPrompt: buildSystemPrompt(baby: currentBaby),
-                apiKey: apiKey
-            )
+            let response = try await ask(apiMessages, buildSystemPrompt(baby: currentBaby), apiKey)
 
+            guard conversation == mine else { return }
             let filtered = AIGuardrailService.filter(response)
             messages.append(ChatMessage(role: .assistant, content: filtered))
         } catch {
             logSilent("AI 조언 요청 실패", error: error, logger: AppLogger.ml)
+            guard conversation == mine else { return }
             errorMessage = "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요."
         }
+    }
 
-        isLoading = false
+    func reset() {
+        clearChat()
+        inputText = ""
+        currentBaby = nil
     }
 
     func clearChat() {
+        conversation += 1
+        isLoading = false
         messages.removeAll()
         errorMessage = nil
     }

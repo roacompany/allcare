@@ -2,7 +2,7 @@ import Foundation
 import UserNotifications
 
 @MainActor @Observable
-final class ProductViewModel {
+final class ProductViewModel: OptimisticReplaceable, UserScoped {
     var products: [BabyProduct] = []
     var isLoading = false
     var errorMessage: String?

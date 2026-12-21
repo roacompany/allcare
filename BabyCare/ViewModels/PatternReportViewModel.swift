@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 @MainActor @Observable
-final class PatternReportViewModel {
+final class PatternReportViewModel: UserScoped {
     var report: PatternReport?
     var aiInsight: String?
     var selectedPeriod: Period = .week
@@ -28,10 +28,21 @@ final class PatternReportViewModel {
         case month = "월간"
     }
 
-    private let firestoreService = FirestoreService.shared
-    private var lastFetchedUserId: String?
-    private var lastFetchedBabyId: String?
+    private let activities: ActivityFirestoreProviding
+    private let ask: AIService.Ask
+    /// 지금 보는 것 — 답이 왔을 때 달라져 있으면 그 답은 버린다(로그아웃하면 nil).
+    private struct Subject: Equatable {
+        let userId: String
+        let babyId: String
+        let period: Period
+    }
+    private var subject: Subject?
     private var lastFeedingActivity: Activity?
+
+    init(activities: ActivityFirestoreProviding = FirestoreService.shared, ask: @escaping AIService.Ask = AIService.ask) {
+        self.activities = activities
+        self.ask = ask
+    }
 
     private static let apiKeyKey = "ai_api_key"
 
@@ -76,14 +87,30 @@ final class PatternReportViewModel {
         return String(data: data, encoding: .utf8)
     }
 
+    func reset() {
+        subject = nil
+        clearReport()
+        showComparison = false
+        isLoading = false
+        errorMessage = nil
+    }
+
+    private func clearReport() {
+        report = nil
+        aiInsight = nil
+        isLoadingAI = false
+        feedingPredictionText = nil
+        lastFeedingActivity = nil
+    }
+
     // MARK: - Load Report
 
     func loadReport(userId: String, babyId: String) async {
+        let asked = Subject(userId: userId, babyId: babyId, period: selectedPeriod)
+        if subject != asked { clearReport() }   // 앞 아기나 앞 기간의 것을 치운다
+        subject = asked
         isLoading = true
-        defer { isLoading = false }
-
-        lastFetchedUserId = userId
-        lastFetchedBabyId = babyId
+        defer { if subject == asked { isLoading = false } }
 
         let calendar = Calendar.current
         let endDate = Date()
@@ -99,11 +126,12 @@ final class PatternReportViewModel {
         do {
             // -1d: 전날 밤 시작해 기간 첫날 새벽에 끝난 잠까지 불러온다.
             // 기간 밖에서 시작한 것은 analyze 안에서 걷어낸다(횟수·막대엔 안 들어간다).
-            let activities = try await firestoreService.fetchActivities(
+            let activities = try await self.activities.fetchActivities(
                 userId: userId, babyId: babyId,
                 from: startDate.startOfDay.adding(days: -1), to: endDate.endOfDay
             )
 
+            guard subject == asked else { return }
             report = PatternAnalysisService.analyze(
                 activities: activities,
                 period: selectedPeriod.rawValue,
@@ -136,6 +164,7 @@ final class PatternReportViewModel {
                 await loadComparison()
             }
         } catch {
+            guard subject == asked else { return }
             errorMessage = "데이터를 불러오지 못했습니다."
             report = nil
             feedingPredictionText = nil
@@ -146,9 +175,7 @@ final class PatternReportViewModel {
 
     func loadComparison() async {
         guard selectedPeriod == .week else { return }
-        guard let report,
-              let userId = lastFetchedUserId,
-              let babyId = lastFetchedBabyId else { return }
+        guard let report, let asked = subject else { return }
 
         isLoadingComparison = true
         defer { isLoadingComparison = false }
@@ -158,17 +185,19 @@ final class PatternReportViewModel {
         let previousStart = calendar.date(byAdding: .day, value: -7, to: previousEnd) ?? previousEnd
 
         do {
-            let previousActivities = try await firestoreService.fetchActivities(
-                userId: userId, babyId: babyId,
+            let previousActivities = try await self.activities.fetchActivities(
+                userId: asked.userId, babyId: asked.babyId,
                 from: previousStart.startOfDay.adding(days: -1), to: previousEnd.endOfDay
             )
 
+            guard subject == asked else { return }
             self.report = PatternAnalysisService.analyzeComparison(
                 currentReport: report,
                 previousActivities: previousActivities,
                 previousPeriod: (start: previousStart, end: previousEnd)
             )
         } catch {
+            guard subject == asked else { return }
             errorMessage = "비교 데이터를 불러오지 못했습니다."
         }
     }
@@ -182,9 +211,10 @@ final class PatternReportViewModel {
             return
         }
 
+        let asked = subject
         isLoadingAI = true
         errorMessage = nil
-        defer { isLoadingAI = false }
+        defer { if subject == asked { isLoadingAI = false } }
 
         let prompt = PatternAnalysisService.buildAIPrompt(
             report: report,
@@ -204,14 +234,12 @@ final class PatternReportViewModel {
         """
 
         do {
-            let response = try await AIService.ask(
-                messages: [AIService.Message(role: "user", content: prompt)],
-                systemPrompt: systemPrompt,
-                apiKey: apiKey
-            )
+            let response = try await ask([AIService.Message(role: "user", content: prompt)], systemPrompt, apiKey)
+            guard subject == asked else { return }   // 첫째의 분석이 둘째 리포트에 붙지 않게
             aiInsight = AIGuardrailService.filter(response)
         } catch {
             logSilent("패턴 리포트 생성 실패", error: error, logger: AppLogger.analysis)
+            guard subject == asked else { return }
             errorMessage = "리포트를 만들지 못했어요. 잠시 후 다시 시도해 주세요."
         }
     }

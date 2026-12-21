@@ -15,6 +15,8 @@ final class MockStorageService: StorageServiceProviding, @unchecked Sendable {
     // MARK: - 에러 주입
 
     var errorOnUploadBabyPhoto: Error?
+    /// 아기 사진이 다 올라갈 때를 붙잡아 둔다.
+    var heldBabyPhoto: AnswerGate?
     var errorOnUploadDiaryPhoto: Error?
     var errorOnDeleteBabyStorage: Error?
     var errorOnDeleteUserStorage: Error?
@@ -32,6 +34,7 @@ final class MockStorageService: StorageServiceProviding, @unchecked Sendable {
     // MARK: - Protocol Conformance
 
     func uploadBabyPhoto(_ image: UIImage, userId: String, babyId: String) async throws -> String {
+        await heldBabyPhoto?.wait()
         if let err = errorOnUploadBabyPhoto { throw err }
         babyUploads.append((userId: userId, babyId: babyId))
         return "\(urlPrefix)/baby/\(babyId)/\(babyUploads.count).jpg"

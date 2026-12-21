@@ -3,9 +3,12 @@ import UIKit
 
 // MARK: - TimerView
 // Reusable circular timer component. Reads / writes ActivityViewModel state.
+// 지난 날을 적는 창에는 나오지 않는다 — 타이머는 지금을 잰다(점검표 165).
 
 struct TimerView: View {
     @Environment(ActivityViewModel.self) private var activityVM
+    @Environment(BabyViewModel.self) private var babyVM
+    @Environment(AuthViewModel.self) private var authVM
 
     let type: Activity.ActivityType
     /// Accent colour for the ring and button.
@@ -13,9 +16,14 @@ struct TimerView: View {
 
     // Local animation state
     @State private var isPulsing = false
-    @State private var stoppedDuration: TimeInterval = 0
+    /// 다른 타이머가 도는 중에 「시작」을 눌렀다 — 돌던 것을 어떻게 할지 묻는 중.
+    @State private var startPrompt: TimerStartPrompt?
 
     var body: some View {
+        if activityVM.recordingDay == nil { timer }
+    }
+
+    private var timer: some View {
         VStack(spacing: 24) {
             // ── Circular ring display ──────────────────────────────────────
             ZStack {
@@ -25,7 +33,7 @@ struct TimerView: View {
                     .frame(width: 180, height: 180)
 
                 // Animated ring (only while running)
-                if activityVM.isTimerRunning && activityVM.activeTimerType == type {
+                if isActiveTimer {
                     Circle()
                         .stroke(
                             AngularGradient(
@@ -50,7 +58,7 @@ struct TimerView: View {
                         .foregroundStyle(accentColor)
                         .contentTransition(.numericText())
 
-                    if activityVM.isTimerRunning && activityVM.activeTimerType == type {
+                    if isActiveTimer {
                         Text("기록 중")
                             .font(.caption)
                             .foregroundStyle(accentColor.opacity(0.7))
@@ -58,7 +66,7 @@ struct TimerView: View {
                 }
             }
             .onAppear {
-                if activityVM.isTimerRunning && activityVM.activeTimerType == type {
+                if isActiveTimer {
                     isPulsing = true
                 }
             }
@@ -69,46 +77,56 @@ struct TimerView: View {
                     Image(systemName: isActiveTimer ? "stop.fill" : "play.fill")
                         .font(.system(size: 18, weight: .semibold))
                         .accessibilityHidden(true)
-                    Text(isActiveTimer ? "정지" : "시작")
+                    Text(isActiveTimer ? "정지" : startTitle)
                         .font(.system(size: 18, weight: .semibold))
                 }
-                .frame(width: 140, height: 50)
+                .padding(.horizontal, 24)
+                .frame(minWidth: 140, minHeight: 50)
                 .background(isActiveTimer ? accentColor : accentColor.opacity(0.15))
                 .foregroundStyle(isActiveTimer ? .white : accentColor)
                 .clipShape(Capsule())
                 .shadow(color: isActiveTimer ? accentColor.opacity(0.35) : .clear, radius: 8, y: 4)
             }
             .animation(.spring(duration: 0.3), value: isActiveTimer)
-            .accessibilityLabel(isActiveTimer ? "타이머 정지. 현재 \(displayTime)" : "타이머 시작")
+            .accessibilityLabel(isActiveTimer ? "타이머 정지. 현재 \(displayTime)" : "타이머 \(startTitle)")
         }
+        .timerStartPrompt($startPrompt) { isPulsing = true }
     }
 
     // MARK: - Helpers
 
+    /// 잠은 이미 잔 것을 적을 때도 이 창을 연다 — 이 단추는 지금부터 잴 때만이라고 말한다(점검표 168).
+    private var startTitle: String { type == .sleep ? "지금 재우기 시작" : "시작" }
+
+    /// 이 기록(종류 · 지금 아기)의 타이머만 제 것 — 다른 아기 · 다른 종류의 타이머를 이 창이 멈추거나 저장하지 않는다.
     private var isActiveTimer: Bool {
-        activityVM.isTimerRunning && activityVM.activeTimerType == type
+        activityVM.isTimerRunning(type, babyId: babyVM.selectedBaby?.id)
     }
 
     private var displayTime: String {
         if isActiveTimer {
             return activityVM.elapsedTime.formattedDuration
         }
-        if stoppedDuration > 0 {
-            return stoppedDuration.formattedDuration
-        }
-        return "00:00"
+        // 「정지」한 뒤 — 탭을 옮겼다 와도 잰 시간이 그대로 보인다
+        return activityVM.measuredDuration(for: type)?.formattedDuration ?? "00:00"
     }
 
     private func toggleTimer() {
         if isActiveTimer {
-            stoppedDuration = activityVM.stopTimer()
+            activityVM.stopTimer()
             isPulsing = false
             UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
         } else {
-            stoppedDuration = 0
-            activityVM.startTimer(type: type)
-            isPulsing = true
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            guard let owner = babyVM.timerOwner(currentUserId: authVM.currentUserId) else { return }
+            // 모유는 창에서 고른 방향을 타이머가 들고 간다(띠 ■ 로 저장해도 그 방향)
+            let side: Activity.BreastSide? = type == .feedingBreast ? activityVM.selectedSide : nil
+            let decision = activityVM.requestTimerStart(type: type, owner: owner, side: side)
+            if decision == .start {
+                isPulsing = true
+                UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            }
+            // 다른 기록이 돌면 말없이 덮어쓰지 않고 묻는다(저장하고 시작 · 먼저 끝내기)
+            startPrompt = TimerStartPrompt(decision: decision, newType: type, owner: owner, newSide: side, babies: babyVM.babies)
         }
     }
 }
@@ -116,5 +134,7 @@ struct TimerView: View {
 #Preview {
     TimerView(type: .feedingBreast, accentColor: .pink)
         .environment(ActivityViewModel())
+        .environment(BabyViewModel())
+        .environment(AuthViewModel())
         .padding()
 }

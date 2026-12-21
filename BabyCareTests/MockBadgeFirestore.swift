@@ -20,6 +20,13 @@ final class MockBadgeFirestore: BadgeFirestoreProviding, @unchecked Sendable {
     private(set) var setFirstRecordIfMissingCalls: [Date] = []
     private(set) var saveBadgeCalls: [String] = []
 
+    /// 망이 끊긴 때 — 서버 답을 기다리는 일이 끝나지 않는다.
+    var neverAnswers = false
+    private(set) var badgeExistsCalls: [String] = []
+    private func waitForServer() async {
+        if neverAnswers { try? await Task.sleep(for: .seconds(3600)) }
+    }
+
     // 에러 주입
     var errorOnFetchStats: Error?
     var errorOnSaveBadge: Error?
@@ -30,6 +37,7 @@ final class MockBadgeFirestore: BadgeFirestoreProviding, @unchecked Sendable {
 
     func incrementStats(userId: String, field: String, by value: Int) async throws {
         incrementStatsCalls.append((field, value))
+        await waitForServer()
     }
 
     func fetchStats(userId: String) async throws -> UserStats? {
@@ -70,7 +78,9 @@ final class MockBadgeFirestore: BadgeFirestoreProviding, @unchecked Sendable {
     }
 
     func badgeExists(userId: String, badgeId: String) async throws -> Bool {
-        savedBadges.contains(badgeId)
+        badgeExistsCalls.append(badgeId)
+        await waitForServer()
+        return savedBadges.contains(badgeId)
     }
 
     func saveBadge(_ badge: Badge, userId: String) async throws -> Bool {

@@ -26,15 +26,18 @@ struct HospitalVisitFormSheet: View {
     @State var hasNextVisit = false
     @State var nextVisitDate = Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date()
     @State var note = ""
-    @State var showDeleteAlert = false
+    /// 「기록 삭제」를 눌렀다 — 지울지 묻는 중.
+    @State var deletingVisit: HospitalVisit?
     @State var showRecentHospitals = false
     @State var addToCalendar = true
 
     private var isEditing: Bool { existingVisit != nil }
     private var canSave: Bool { !hospitalName.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    init(visit: HospitalVisit?, onSave: @escaping (HospitalVisit) -> Void, onDelete: (() -> Void)? = nil) {
+    /// - Parameter date: 새 기록의 첫 방문 일시(캘린더에서 고른 앞날). 없으면 지금.
+    init(visit: HospitalVisit?, date: Date? = nil, onSave: @escaping (HospitalVisit) -> Void, onDelete: (() -> Void)? = nil) {
         self.existingVisit = visit
+        if let date { _visitDate = State(initialValue: date) }
         self.onSave = onSave
         self.onDelete = onDelete
     }
@@ -181,10 +184,10 @@ struct HospitalVisitFormSheet: View {
                 }
 
                 // 삭제
-                if isEditing, onDelete != nil {
+                if let existingVisit, onDelete != nil {
                     Section {
                         Button(role: .destructive) {
-                            showDeleteAlert = true
+                            deletingVisit = existingVisit
                         } label: {
                             HStack {
                                 Spacer()
@@ -209,17 +212,9 @@ struct HospitalVisitFormSheet: View {
                 }
             }
             .onAppear { loadExisting() }
-            .alert("기록 삭제", isPresented: $showDeleteAlert) {
-                Button("취소", role: .cancel) {}
-                Button("삭제", role: .destructive) {
-                    if let visitId = existingVisit?.id {
-                        healthVM.cancelHospitalReminder(visitId: visitId)
-                    }
-                    onDelete?()
-                    dismiss()
-                }
-            } message: {
-                Text("이 병원 기록을 삭제하시겠습니까?")
+            .deleteQuestion($deletingVisit, text: DeleteQuestion.hospitalVisit) { _ in
+                onDelete?()
+                dismiss()
             }
         }
     }

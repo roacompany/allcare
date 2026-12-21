@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor @Observable
-final class StatsViewModel {
+final class StatsViewModel: UserScoped {
     var weeklyActivities: [Activity] = []
     /// 기간에 **걸친** 기록까지 포함(하루 앞당겨 부른 조회 결과) — 시간 합계 전용.
     /// weeklyActivities 는 기간 안에서 시작한 것만 담아 CSV·PDF·횟수의 뜻이 바뀌지 않게 한다.
@@ -15,7 +15,20 @@ final class StatsViewModel {
         case month = "월간"
     }
 
-    private let firestoreService = FirestoreService.shared
+    private let activities: ActivityFirestoreProviding
+    private let growth: GrowthFirestoreProviding
+    /// 지금 보는 것 — 답이 왔을 때 달라져 있으면 그 답은 버린다(로그아웃하면 nil).
+    private struct Subject: Equatable {
+        let babyId: String
+        let period: StatsPeriod
+    }
+    private var subject: Subject?
+
+    init(activities: ActivityFirestoreProviding = FirestoreService.shared,
+         growth: GrowthFirestoreProviding = FirestoreService.shared) {
+        self.activities = activities
+        self.growth = growth
+    }
 
     // MARK: - Computed Feeding Stats
 
@@ -103,9 +116,24 @@ final class StatsViewModel {
 
     // MARK: - Load Data
 
+    func reset() {
+        subject = nil
+        clearRecords()
+        isLoading = false
+        errorMessage = nil
+    }
+
+    private func clearRecords() {
+        weeklyActivities = []
+        spanningActivities = []
+    }
+
     func loadStats(userId: String, babyId: String) async {
+        let asked = Subject(babyId: babyId, period: selectedPeriod)
+        if subject != asked { clearRecords() }   // 앞 아기나 앞 기간의 것을 치운다
+        subject = asked
         isLoading = true
-        defer { isLoading = false }
+        defer { if subject == asked { isLoading = false } }
 
         let calendar = Calendar.current
         let endDate = Date()
@@ -121,15 +149,17 @@ final class StatsViewModel {
         do {
             // -1d: 전날 밤 시작해 기간 첫날 새벽에 끝난 잠을 함께 불러온다.
             // (기간 조회는 시작 시각만 묻기 때문에, 앞당기지 않으면 첫날 새벽 몫이 통째로 빠진다)
-            let fetched = try await firestoreService.fetchActivities(
+            let fetched = try await activities.fetchActivities(
                 userId: userId, babyId: babyId,
                 from: startDate.startOfDay.adding(days: -1), to: endDate.endOfDay
             )
+            guard subject == asked else { return }
             spanningActivities = fetched
             weeklyActivities = ActivityDayAttribution.startedWithin(
                 fetched, from: startDate.startOfDay, to: endDate.endOfDay
             )
         } catch {
+            guard subject == asked else { return }
             weeklyActivities = []
             spanningActivities = []
             errorMessage = "통계 데이터를 불러오지 못했습니다."
@@ -148,7 +178,7 @@ final class StatsViewModel {
 
     func fetchGrowthRecords(userId: String, babyId: String) async -> [GrowthRecord] {
         do {
-            return try await firestoreService.fetchGrowthRecords(userId: userId, babyId: babyId)
+            return try await growth.fetchGrowthRecords(userId: userId, babyId: babyId)
         } catch {
             return []
         }

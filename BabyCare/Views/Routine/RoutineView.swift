@@ -5,6 +5,11 @@ struct RoutineView: View {
     @Environment(AuthViewModel.self) private var authVM
     @Environment(BabyViewModel.self) private var babyVM
 
+    /// 「삭제」를 눌렀다 — 지울지 묻는 중.
+    @State private var deletingRoutine: Routine?
+    /// 지우지 못한 까닭.
+    @State private var failureReason: String?
+
     var body: some View {
         List {
             if routineVM.routines.isEmpty && !routineVM.isLoading {
@@ -16,7 +21,7 @@ struct RoutineView: View {
             }
 
             ForEach(routineVM.routines) { routine in
-                RoutineSection(routine: routine)
+                RoutineSection(routine: routine) { deletingRoutine = routine }
             }
         }
         .listStyle(.insetGrouped)
@@ -32,10 +37,19 @@ struct RoutineView: View {
         .sheet(isPresented: Bindable(routineVM).showAddRoutine) {
             RoutineFormSheet()
         }
+        .deleteQuestion($deletingRoutine, text: DeleteQuestion.routine, onDelete: delete)
+        .failureAlert($failureReason)
         .task {
             guard let userId = authVM.currentUserId else { return }
             await routineVM.loadRoutines(userId: userId)
             await routineVM.checkAndAutoResetIfNeeded(userId: userId)
+        }
+    }
+
+    private func delete(_ routine: Routine) {
+        guard let userId = authVM.currentUserId else { return }
+        Task {
+            if let reason = await routineVM.deleteRoutine(routine, userId: userId) { failureReason = reason }
         }
     }
 }
@@ -46,6 +60,8 @@ private struct RoutineSection: View {
     @Environment(RoutineViewModel.self) private var routineVM
     @Environment(AuthViewModel.self) private var authVM
     let routine: Routine
+    /// 「삭제」 — 목록 화면이 묻고 지운다.
+    let onDelete: () -> Void
 
     @State private var showEditSheet = false
 
@@ -107,12 +123,7 @@ private struct RoutineSection: View {
 
                 Spacer()
 
-                Button(role: .destructive) {
-                    Task {
-                        guard let userId = authVM.currentUserId else { return }
-                        await routineVM.deleteRoutine(routine, userId: userId)
-                    }
-                } label: {
+                Button(role: .destructive, action: onDelete) {
                     Text("삭제")
                         .font(.caption)
                 }

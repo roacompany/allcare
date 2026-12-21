@@ -17,8 +17,7 @@ struct MilestoneListView: View {
 
     private var babyAgeMonths: Int {
         guard let baby = babyVM.selectedBaby else { return 0 }
-        let months = Calendar.current.dateComponents([.month], from: baby.birthDate, to: Date()).month ?? 0
-        return max(0, months)
+        return max(0, baby.ageInMonths())
     }
 
     var body: some View {
@@ -97,14 +96,7 @@ struct MilestoneListView: View {
                 }
             }
         }
-        .alert("오류", isPresented: Binding(
-            get: { healthVM.errorMessage != nil },
-            set: { if !$0 { healthVM.errorMessage = nil } }
-        )) {
-            Button("확인") { healthVM.errorMessage = nil }
-        } message: {
-            Text(healthVM.errorMessage ?? "")
-        }
+        .failureAlert(Bindable(healthVM).errorMessage)
     }
 
     // MARK: - Age Summary

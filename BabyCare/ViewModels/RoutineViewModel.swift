@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor @Observable
-final class RoutineViewModel: LoadingStateful {
+final class RoutineViewModel: LoadingStateful, OptimisticReplaceable, UserScoped {
     var routines: [Routine] = []
     var isLoading = false
     var errorMessage: String?
@@ -12,7 +12,13 @@ final class RoutineViewModel: LoadingStateful {
     var routineItems: [String] = [""]
     var editingRoutine: Routine?
 
-    private let firestoreService = FirestoreService.shared
+    private let firestoreService: RoutineFirestoreProviding
+    private let badges: BadgeAwarder
+
+    init(firestoreService: RoutineFirestoreProviding = FirestoreService.shared, badges: BadgeAwarder = BadgeAwarder()) {
+        self.firestoreService = firestoreService
+        self.badges = badges
+    }
 
     var isFormValid: Bool {
         !routineName.trimmingCharacters(in: .whitespaces).isEmpty &&
@@ -160,13 +166,7 @@ final class RoutineViewModel: LoadingStateful {
             do {
                 try await firestoreService.saveRoutine(updated, userId: userId)
                 if newStreak >= 3 {
-                    let event = BadgeEvaluator.Event(
-                        kind: .routineStreakUpdated(newStreak: newStreak),
-                        babyId: nil,
-                        at: today
-                    )
-                    let earned = await BadgeEvaluator().evaluate(event: event, userId: userId)
-                    AppState.shared.badgePresenter.enqueue(earned)
+                    badges.award(.init(kind: .routineStreakUpdated(newStreak: newStreak), babyId: nil, at: today), userId: userId)
                 }
             } catch {
                 // 롤백도 id 로 — await 동안 배열이 변동/삭제됐을 수 있음
@@ -198,18 +198,21 @@ final class RoutineViewModel: LoadingStateful {
 
     // MARK: - Delete
 
-    func deleteRoutine(_ routine: Routine, userId: String) async {
-        let backup = routines
-        routines.removeAll { $0.id == routine.id }
-        do {
+    /// 돌려주는 글 = 안 된 까닭(nil = 지워졌다).
+    func deleteRoutine(_ routine: Routine, userId: String) async -> String? {
+        let rejection = await optimisticDelete(routine.id, in: \.routines) {
             try await firestoreService.deleteRoutine(routine.id, userId: userId)
-        } catch {
-            routines = backup
-            errorMessage = "루틴 삭제에 실패했습니다."
         }
+        return rejection.map { _ in "루틴을 지우지 못했습니다. 잠시 후 다시 시도해 주세요." }
     }
 
     // MARK: - Form
+
+    func reset() {
+        routines = []
+        showAddRoutine = false
+        resetForm()
+    }
 
     func resetForm() {
         routineName = ""

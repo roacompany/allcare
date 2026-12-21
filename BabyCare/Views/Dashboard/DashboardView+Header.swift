@@ -50,31 +50,14 @@ extension DashboardView {
         .confirmationDialog("아기 선택", isPresented: $showBabySelector, titleVisibility: .visible) {
             ForEach(babyVM.babies) { baby in
                 Button(baby.name) {
-                    if activityVM.isTimerRunning {
-                        pendingBabySwitch = baby
-                        showTimerWarningOnSwitch = true
-                    } else {
-                        babyVM.selectBaby(baby)
-                        Task { await loadData() }
-                    }
+                    // 도는 타이머는 그 아기 것으로 계속 돈다(타이머가 주인을 들고 있다) — 아기를 바꿔도 끄지 않는다.
+                    // 전엔 「타이머 중지 후 전환」이 저장 없이 껐다(2026-11-16 점검).
+                    babyVM.selectBaby(baby)
+                    savedFeedback.hide()   // 「되돌리기」는 앞 아기의 기록이다
+                    Task { await loadData() }
                 }
             }
             Button("취소", role: .cancel) {}
-        }
-        .confirmationDialog("타이머 실행 중", isPresented: $showTimerWarningOnSwitch, titleVisibility: .visible) {
-            Button("타이머 중지 후 전환") {
-                _ = activityVM.stopTimer()
-                if let baby = pendingBabySwitch {
-                    babyVM.selectBaby(baby)
-                    Task { await loadData() }
-                }
-                pendingBabySwitch = nil
-            }
-            Button("취소", role: .cancel) {
-                pendingBabySwitch = nil
-            }
-        } message: {
-            Text("타이머가 실행 중입니다. 아기를 전환하면 타이머가 중지됩니다.")
         }
     }
 

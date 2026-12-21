@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 
 @MainActor @Observable
-final class BabyViewModel {
+final class BabyViewModel: UserScoped {
     var babies: [Baby] = []
     var selectedBaby: Baby?
     var isLoading = true
@@ -17,10 +17,14 @@ final class BabyViewModel {
     var babyBloodType: Baby.BloodType?
     var babyPhoto: UIImage?
 
-    private let firestoreService = FirestoreService.shared
+    private let firestoreService: BabyFirestoreProviding
     private let storageService: StorageServiceProviding
+    /// 로그아웃할 때마다 오른다 — 묻는 사이 달라졌으면 그 답은 앞사람의 것이라 버린다(점검표 73).
+    private var session = 0
 
-    init(storageService: StorageServiceProviding = StorageService.shared) {
+    init(firestoreService: BabyFirestoreProviding = FirestoreService.shared,
+         storageService: StorageServiceProviding = StorageService.shared) {
+        self.firestoreService = firestoreService
         self.storageService = storageService
     }
 
@@ -55,12 +59,25 @@ final class BabyViewModel {
         )
     }
 
+    /// 지금 켜는 타이머의 주인 — 시리 스냅숏과 같은 해석(`dataUserId` + 고른 아기).
+    /// 🔒 로그인 확인이 먼저다 — `dataUserId` 는 로그아웃 뒤에도 공유 아기의 소유자 uid 를 돌려준다(위 `publishSiriContext` 와 같은 까닭).
+    func timerOwner(currentUserId: String?) -> TimerOwner? {
+        guard let currentUserId, let baby = selectedBaby else { return nil }
+        return SiriRecordContext.resolve(
+            ownerUserId: dataUserId(currentUserId: currentUserId),
+            babyId: baby.id,
+            babyName: nil
+        ).timerOwner
+    }
+
     // MARK: - Account Switch Reset
 
     /// 로그아웃/계정 전환 시 사용자 데이터 초기화 (계정 간 잔존 방지).
     func reset() {
+        session += 1
         babies = []
         selectedBaby = nil
+        isLoading = false
         hasInitialLoad = false
         errorMessage = nil
         resetForm()
@@ -116,10 +133,13 @@ final class BabyViewModel {
             return
         }
 
+        let mine = session
         isLoading = true
         defer {
-            isLoading = false
-            hasInitialLoad = true
+            if session == mine {
+                isLoading = false
+                hasInitialLoad = true
+            }
         }
         do {
             var allBabies = try await RetryHelper.withRetry {
@@ -167,24 +187,30 @@ final class BabyViewModel {
                 allBabies[index].ownerUserId = userId
             }
 
+            guard session == mine else { return }
             babies = allBabies
             // 계정 전환 시 이전 계정 selectedBaby 잔존 방지 — 새 목록 기준 재검증
             selectedBaby = Self.resolveSelection(current: selectedBaby, in: babies)
         } catch {
             logSilent("아기 정보를 불러오지 못했습니다", error: error, logger: AppLogger.firestore)
+            guard session == mine else { return }
             errorMessage = "아기 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
         }
     }
 
-    func addBaby(userId: String) async {
-        guard !isLoading else { return }   // 중복 탭/재진입 방지 (RC2: 서로 다른 UUID 중복 생성 차단)
+    /// 아기를 등록한다 — 사진은 기다리지 않는다. 돌려주는 것은 뒤에서 사진을 올리는 일(없으면 nil).
+    /// 🩸 점검표 143: 사진을 먼저 올려, 사진이 안 올라가면 등록이 통째로 실패했다.
+    @discardableResult
+    func addBaby(userId: String) async -> Task<Void, Never>? {
+        guard !isLoading else { return nil }   // 중복 탭/재진입 방지 (RC2: 서로 다른 UUID 중복 생성 차단)
         guard isFormValid else {
             errorMessage = "아기 이름을 입력해주세요."
-            return
+            return nil
         }
 
+        let mine = session
         isLoading = true
-        defer { isLoading = false }
+        defer { if session == mine { isLoading = false } }
         errorMessage = nil
 
         var baby = Baby(
@@ -193,32 +219,56 @@ final class BabyViewModel {
             gender: babyGender,
             bloodType: babyBloodType
         )
+        let photo = babyPhoto   // 「저장」을 누를 때의 사진
 
+        var isWaitingForNetwork = false
         do {
-            if let photo = babyPhoto {
-                let url = try await storageService.uploadBabyPhoto(photo, userId: userId, babyId: baby.id)
-                baby.photoURL = url
-            }
             try await firestoreService.createBaby(baby, userId: userId)
-            babies.append(baby)
-            if selectedBaby == nil {
-                selectedBaby = baby
-            }
-            resetForm()
-            showAddBaby = false
+        } catch ServerConfirmationError.timedOut {
+            // 기기에 남아 연결되면 들어간다 — 실패로 알리면 다시 눌러 같은 아기가 둘 생긴다.
+            isWaitingForNetwork = true
         } catch {
             logSilent("아기 추가에 실패했습니다", error: error, logger: AppLogger.firestore)
-            errorMessage = "아기 추가에 실패했습니다. 잠시 후 다시 시도해 주세요."
+            if session == mine { errorMessage = "아기 추가에 실패했습니다. 잠시 후 다시 시도해 주세요." }
+            return nil
+        }
+        guard session == mine else { return nil }
+        if isWaitingForNetwork { InfoToastCenter.shared.show("연결되면 저장됩니다") }
+
+        baby.ownerUserId = userId
+        babies.append(baby)
+        if selectedBaby == nil { selectedBaby = baby }
+        resetForm()
+        showAddBaby = false
+
+        guard let photo else { return nil }
+        return Task { await attachPhoto(photo, to: baby.id, userId: userId) }
+    }
+
+    /// 등록한 아기에 사진을 붙인다 — 안 올라가도 아기는 그대로다.
+    private func attachPhoto(_ photo: UIImage, to babyId: String, userId: String) async {
+        let mine = session
+        do {
+            let url = try await storageService.uploadBabyPhoto(photo, userId: userId, babyId: babyId)
+            guard session == mine else { return }
+            let rejection = await serverRejection {
+                try await firestoreService.updateBabyPhoto(url, babyId: babyId, userId: userId)
+            }
+            if let rejection { throw rejection }
+            if let index = babies.firstIndex(where: { $0.id == babyId }) { babies[index].photoURL = url }
+            if selectedBaby?.id == babyId { selectedBaby?.photoURL = url }
+        } catch {
+            logSilent("아기 사진을 붙이지 못했습니다", error: error, logger: AppLogger.storage)
+            guard session == mine else { return }
+            InfoToastCenter.shared.show("사진은 아기 정보에서 다시 넣어 주세요")
         }
     }
 
     func updateBaby(_ baby: Baby, userId: String) async {
-        guard let index = babies.firstIndex(where: { $0.id == baby.id }) else { return }
-
-        let backup = babies[index]
+        let mine = session
         var updated = baby
         updated.updatedAt = Date()
-        babies[index] = updated
+        guard let undo = ListUndo(&babies, id: baby.id, to: updated) else { return }
 
         do {
             try await firestoreService.updateBaby(updated, userId: userId)
@@ -226,11 +276,9 @@ final class BabyViewModel {
                 selectedBaby = updated
             }
         } catch {
-            babies[index] = backup // 롤백
-            if selectedBaby?.id == baby.id {
-                selectedBaby = backup
-            }
             logSilent("아기 정보 수정에 실패했습니다", error: error, logger: AppLogger.firestore)
+            guard session == mine else { return }
+            undo.putBack(in: &babies)
             errorMessage = "아기 정보 수정에 실패했습니다. 잠시 후 다시 시도해 주세요."
         }
     }
@@ -241,11 +289,13 @@ final class BabyViewModel {
             await updateBaby(baby, userId: userId)
             return
         }
+        let mine = session
         var updated = baby
         do {
             updated.photoURL = try await storageService.uploadBabyPhoto(photo, userId: userId, babyId: baby.id)
         } catch {
             logSilent("사진 업로드에 실패했습니다", error: error, logger: AppLogger.firestore)
+            guard session == mine else { return }
             errorMessage = "사진 업로드에 실패했습니다. 잠시 후 다시 시도해 주세요."
             return
         }
@@ -259,12 +309,11 @@ final class BabyViewModel {
             return
         }
         let userId = currentUserId // 주인 = 나 — 지우는 경로는 내 아래뿐
-        let backup = babies
-        let backupSelected = selectedBaby
-        babies.removeAll { $0.id == baby.id }
-        if selectedBaby?.id == baby.id {
-            selectedBaby = babies.first
-        }
+        let mine = session
+        let undo = ListUndo(&babies, id: baby.id, to: nil)
+        let wasSelected = selectedBaby?.id == baby.id
+        if wasSelected { selectedBaby = babies.first }
+        let movedTo = selectedBaby?.id
 
         do {
             try await firestoreService.deleteBaby(baby.id, userId: userId)
@@ -276,9 +325,10 @@ final class BabyViewModel {
                 logSilent("아기 Storage 사진 정리 실패", error: error, logger: AppLogger.storage)
             }
         } catch {
-            babies = backup // 롤백
-            selectedBaby = backupSelected
             logSilent("아기 삭제에 실패했습니다", error: error, logger: AppLogger.firestore)
+            guard session == mine else { return }
+            undo?.putBack(in: &babies)
+            if wasSelected, selectedBaby?.id == movedTo { selectedBaby = baby }   // 그사이 고른 아기는 바꾸지 않는다
             errorMessage = "아기 삭제에 실패했습니다. 잠시 후 다시 시도해 주세요."
         }
     }

@@ -12,12 +12,17 @@ struct DashboardView: View {
     @Environment(PregnancyViewModel.self) var pregnancyVM
 
     @State var showBabySelector = false
-    @State var showTimerWarningOnSwitch = false
-    @State var pendingBabySwitch: Baby?
+    /// 다른 타이머가 도는 중에 홈 「모유」를 눌렀다 — 돌던 것을 어떻게 할지 묻는 중(말없이 덮어쓰지 않는다).
+    @State var timerStartPrompt: TimerStartPrompt?
     @State var editingActivity: Activity?
+    /// 「삭제」를 눌렀다 — 지울지 묻는 중.
+    @State var deletingActivity: Activity?
+    /// 지우기 · 고치기 · 되돌리기가 안 된 까닭.
+    @State var failureReason: String?
     @State var productCandidates: [BabyProduct] = []
-    @State var savedActivityType: Activity.ActivityType?
-    @State var lastSavedActivity: Activity?
+    @State var savedFeedback = SavedFeedback()
+    /// 1분 안에 같은 칸을 또 눌렀다 — 한 번 더 적을지 묻는 중.
+    @State var repeatQuestionType: Activity.ActivityType?
     // 상세 시트 진입은 타일 단위 — 분유/모유(병) 프리셋 구분 (유축 동선 B안, 2026-08-20. 기존 quickInputType 대체)
     @State var quickInputTile: RecordTile?
     @State var showMoreSection = false
@@ -240,80 +245,23 @@ struct DashboardView: View {
             )
         }
         .sheet(item: $editingActivity) { activity in
-            ActivityEditSheet(activity: activity) { updated in
-                Task {
-                    guard let currentUserId = authVM.currentUserId else { return }
-                    let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
-                    await activityVM.updateActivity(updated, userId: dataUserId)
-                }
-            }
-            .presentationDetents([.medium])
+            ActivityEditSheet(activity: activity) { update($0) }
+                .presentationDetents([.medium])
         }
-        .overlay(alignment: .top) {
-            if let type = savedActivityType {
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.white)
-                    // displayLabel — 모유(병) 저장이 '분유 저장됨'으로 보이던 표기 통일 (2026-08-20 용어 한 벌)
-                    Text("\(lastSavedActivity?.displayLabel ?? type.displayName) 저장됨")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.white)
-
-                    if let saved = lastSavedActivity {
-                        Divider()
-                            .frame(height: 16)
-                            .overlay(.white.opacity(0.5))
-                        // 되돌리기 — 연속 기록의 안전망(방금 저장분 삭제). 수정은 타임라인 항목 탭으로(토스트 오버플로 방지).
-                        Button("되돌리기") {
-                            if let currentUserId = authVM.currentUserId {
-                                let dataUserId = babyVM.dataUserId(currentUserId: currentUserId) ?? currentUserId
-                                Task { await activityVM.deleteActivity(saved, userId: dataUserId) }
-                            }
-                            savedActivityType = nil
-                            lastSavedActivity = nil
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                    }
-
-                    // B4: 이어서 기록 제안 — 핵심 루프(수유→기저귀→수면) + 유축→모유(병) 문 잇기 (B안 2026-08-20)
-                    if let next = NextRecordSuggestionPolicy.suggestion(after: type) {
-                        Divider()
-                            .frame(height: 16)
-                            .overlay(.white.opacity(0.5))
-                        Button {
-                            AnalyticsService.shared.trackEvent(
-                                AnalyticsEvents.nextRecordSuggestionTapped,
-                                parameters: [AnalyticsParams.category: next.type.rawValue]
-                            )
-                            savedActivityType = nil
-                            lastSavedActivity = nil
-                            Task { await quickSave(tile: next) }
-                        } label: {
-                            HStack(spacing: 3) {
-                                Image(systemName: next.icon)
-                                Text("\(next.label)?")
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(
-                    Capsule()
-                        .fill(Color(type.color))
-                        .shadow(color: Color(type.color).opacity(0.4), radius: 8, y: 4)
-                )
-                .transition(.move(edge: .top).combined(with: .opacity))
-                .padding(.top, 8)
-            }
+        .deleteQuestion($deletingActivity, text: DeleteQuestion.record) { delete($0) }
+        .failureAlert($failureReason)
+        .overlay(alignment: .top) { savedToast }
+        .repeatQuestion($repeatQuestionType) { type in
+            Task { await quickSave(type: type, confirmedRepeat: true) }
         }
-        .sheet(item: $quickInputTile) { tile in
+        .timerStartPrompt($timerStartPrompt) {
+            AnalyticsService.shared.trackEvent(AnalyticsEvents.dashboardQuickRecord,
+                                               parameters: [AnalyticsParams.category: Activity.ActivityType.feedingBreast.rawValue])
+        }
+        .sheet(item: $quickInputTile, onDismiss: { activityVM.resetForm() }) { tile in
             // 통합 기록 시트 — 상세 타입(RecordEntryRule .detail)을 단일 시트로. (QuickInputSheet 대체)
             UnifiedRecordSheet(type: tile.type, contentPreset: tile.contentPreset, onSaved: { activity in
-                showSavedFeedback(for: activity.type)
+                showSavedFeedback(for: activity)
             })
         }
         .sheet(isPresented: $showPumpStock) {

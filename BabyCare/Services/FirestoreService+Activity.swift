@@ -4,14 +4,21 @@ import Foundation
 extension FirestoreService {
         // MARK: - Activity
 
-    func saveActivity(_ activity: Activity, userId: String) async throws {
-        let ref = db.collection(FirestoreCollections.users)
+    private func activityRef(_ id: String, userId: String, babyId: String) -> DocumentReference {
+        db.collection(FirestoreCollections.users)
             .document(userId)
             .collection(FirestoreCollections.babies)
-            .document(activity.babyId)
+            .document(babyId)
             .collection(FirestoreCollections.activities)
-            .document(activity.id)
-        try ref.setData(from: activity)
+            .document(id)
+    }
+
+    func saveActivity(_ activity: Activity, userId: String) async throws {
+        try activityRef(activity.id, userId: userId, babyId: activity.babyId).setData(from: activity)
+    }
+
+    func updateActivity(_ activity: Activity, userId: String) async throws {
+        try await setDataConfirmed(activity, at: activityRef(activity.id, userId: userId, babyId: activity.babyId))
     }
 
     func fetchActivities(userId: String, babyId: String, date: Date) async throws -> [Activity] {
@@ -95,12 +102,6 @@ extension FirestoreService {
     }
 
     func deleteActivity(_ activityId: String, userId: String, babyId: String) async throws {
-        try await db.collection(FirestoreCollections.users)
-            .document(userId)
-            .collection(FirestoreCollections.babies)
-            .document(babyId)
-            .collection(FirestoreCollections.activities)
-            .document(activityId)
-            .delete()
+        try await deleteConfirmed(activityRef(activityId, userId: userId, babyId: babyId))
     }
 }
