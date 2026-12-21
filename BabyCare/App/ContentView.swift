@@ -558,30 +558,31 @@ struct ContentView: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
-                FloatingTimerBanner { running in
-                    openRunningTimerForm(running)
-                }
-                FloatingMiniPlayer()
-            }
-            .padding(.bottom, 52) // TabBar 위
-        }
-        .overlay(alignment: .top) {
-            VStack(spacing: 8) {
-                BadgeSnackbarView(presenter: AppState.shared.badgePresenter) {
-                    // 설정으로 이동 → 사용자가 "내 배지" row 탭하여 갤러리 진입
-                    openSettingsTab()
-                    NotificationCenter.default.post(name: .showBadgeGallery, object: nil)
-                }
+                // 안내(저장됐어요 · 오프라인 저장됨 …)는 탭 막대 위에 뜨고 누름을 막지 않는다 — 전엔 배지 안내 자리(화면 높이 전체)에
+                // 밀려 탭 막대 한가운데(＋ 기록하기) 위에 떠 있었다. 기록하기가 저장하면 닫히고 이 안내를 띄운다(PO 2026-12-21).
                 if let toast = InfoToastCenter.shared.message {
                     Text(toast)
                         .font(.subheadline.weight(.medium))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                         .background(.ultraThinMaterial, in: Capsule())
-                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .allowsHitTesting(false)
                 }
+                FloatingTimerBanner { running in
+                    openRunningTimerForm(running)
+                }
+                FloatingMiniPlayer()
             }
+            .padding(.bottom, 52) // TabBar 위
             .animation(.easeInOut, value: InfoToastCenter.shared.message)
+        }
+        .overlay(alignment: .top) {
+            BadgeSnackbarView(presenter: AppState.shared.badgePresenter) {
+                // 설정으로 이동 → 사용자가 "내 배지" row 탭하여 갤러리 진입
+                openSettingsTab()
+                NotificationCenter.default.post(name: .showBadgeGallery, object: nil)
+            }
         }
         // 첫 아기를 등록하면 이 화면은 안내가 뜬 채로 처음 나온다 — 그때도 2.5초를 센다(initial).
         .onChange(of: InfoToastCenter.shared.message, initial: true) { _, newValue in

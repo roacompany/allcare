@@ -153,15 +153,27 @@ extension ActivityViewModel {
 
     /// 「저장하지 않고 닫을까요?」 아래 한 줄 — 보이지 않는 곳에 넣던 것이 있으면 어느 탭 · 어느 기록인지 말한다.
     var unsavedInputText: String {
+        unsavedPlace.map { "\($0)에 입력한 내용이 저장되지 않습니다." } ?? "입력한 내용이 저장되지 않습니다."
+    }
+
+    /// 기록하기에서 하나를 저장했다 — 넣던 것이 더 없으면 창을 닫는다(PO 2026-12-21 「하나 저장하면 레이어 닫히면서」).
+    /// 다른 종류 · 다른 탭에 넣던 것이 있으면 닫지 않는다 — 닫으면 그것이 묻지도 않고 사라진다.
+    var afterSave: AfterRecordSave {
+        guard hasUnsavedInput else { return .close }
+        return .stay(left: unsavedPlace.map { "\($0)에 입력한 내용이 남아 있어요" } ?? "입력한 내용이 남아 있어요")
+    }
+
+    /// 넣던 것이 있는 곳 — 지금 보이는 칸뿐이면 nil, 같은 탭의 다른 기록이면 「체온, 투약」, 다른 탭이면 「수유, 건강 탭」.
+    private var unsavedPlace: String? {
         guard !otherTabs.isEmpty else {
             let kinds = Activity.ActivityType.allCases.filter(form.holds)
-            guard kinds.contains(where: { $0 != form.shownType }) else { return "입력한 내용이 저장되지 않습니다." }
-            return "\(kinds.map(\.displayName).joined(separator: ", "))에 입력한 내용이 저장되지 않습니다."
+            guard kinds.contains(where: { $0 != form.shownType }) else { return nil }
+            return kinds.map(\.displayName).joined(separator: ", ")
         }
         let tabs = Activity.ActivityCategory.allCases
             .filter { otherTabs[$0] != nil || ($0 == currentTab && form.isTouched) }
             .map(\.displayName)
-        return "\(tabs.joined(separator: ", ")) 탭에 입력한 내용이 저장되지 않습니다."
+        return "\(tabs.joined(separator: ", ")) 탭"
     }
 
     /// 「정지」로 쟀는데 저장하지 않은 시간 — 타이머 동그라미가 보여 준다.
@@ -188,4 +200,10 @@ extension ActivityViewModel {
             form.prefill { $0.selectedFeedingContent = content }
         }
     }
+}
+
+/// 기록하기에서 「저장」이 끝난 뒤 — 창을 닫거나, 넣던 것이 남았으면 그대로 두고 남은 곳을 알린다.
+enum AfterRecordSave: Equatable {
+    case close
+    case stay(left: String)
 }

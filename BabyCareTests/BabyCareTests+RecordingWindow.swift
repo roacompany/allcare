@@ -18,14 +18,15 @@ final class RecordingWindowTests: XCTestCase {
     private struct Behind: View {
         @Bindable var screen: Screen
         let vm: ActivityViewModel
-        /// 이어서 적는 창(기록하기)인가 — 투약 칸이 스스로 묻는다. 빠른 기록 창은 저장하면 닫히므로 창에서 묻지 않는다.
-        let staysOpen: Bool
+        /// 기록하기의 건강 칸인가 — 넣던 것이 남아 창이 남을 때만 투약 칸이 스스로 묻는다.
+        /// 빠른 기록 창과 넣던 것이 없는 기록하기는 저장하면 닫히므로 창에서 묻지 않는다(닫히며 물음이 사라진다).
+        let holdsHealthForm: Bool
 
         var body: some View {
             Color.white
                 .sheet(isPresented: $screen.isOpen) {
                     Group {
-                        if staysOpen {
+                        if holdsHealthForm {
                             HealthRecordView(selectedHealthType: .constant(.medication))
                                 .environment(AppState.shared.baby)
                                 .environment(AppState.shared.auth)
@@ -62,10 +63,10 @@ final class RecordingWindowTests: XCTestCase {
         UserDefaults.standard.set(wasPrompted, forKey: MedicationReminderPromptPolicy.promptedKey)
     }
 
-    private func openWindow(staysOpen: Bool = true) async throws {
+    private func openWindow(holdsHealthForm: Bool = true) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: Behind(screen: screen, vm: vm, staysOpen: staysOpen))
+        window.rootViewController = UIHostingController(rootView: Behind(screen: screen, vm: vm, holdsHealthForm: holdsHealthForm))
         window.isHidden = false
         self.window = window
         screen.isOpen = true
@@ -106,16 +107,29 @@ final class RecordingWindowTests: XCTestCase {
         XCTAssertEqual(screen.failure, "지우지 못했습니다")
     }
 
-    func testMedicationQuestion_isAskedOverTheWindow() async throws {
+    /// 체온을 넣어 두고 투약을 저장했다 — 넣던 것이 남아 창이 남으므로 창 위에서 바로 묻는다.
+    func testMedicationQuestion_isAskedOverTheWindowThatStays() async throws {
         try await openWindow()
+        vm.temperatureInput = "38.5"
         vm.medicationPromptPending = true
         await waitUntil("창 위에서 묻는다") { self.shown.count == 2 && self.isAlertShown }
         await settle()
         XCTAssertTrue(screen.isOpen, "묻느라 기록 창이 닫혔다")
     }
 
+    /// 넣던 것이 없으면 기록하기도 저장하면 닫힌다 — 창에서 물으면 닫히며 물음이 사라진다(한 번만 묻는 물음이 그대로 소비된다).
+    func testMedicationQuestion_waitsWhenTheWindowWillClose() async throws {
+        try await openWindow()
+        vm.medicationPromptPending = true
+        await settle()
+        XCTAssertFalse(isAlertShown, "닫힐 창에서 물었다")
+
+        screen.isOpen = false
+        await waitUntil("닫힌 뒤에 묻는다") { self.isAlertShown }
+    }
+
     func testMedicationQuestion_waitsForTheQuickWindow() async throws {
-        try await openWindow(staysOpen: false)
+        try await openWindow(holdsHealthForm: false)
         vm.medicationPromptPending = true
         await settle()
         XCTAssertTrue(screen.isOpen)

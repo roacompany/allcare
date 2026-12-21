@@ -84,13 +84,20 @@ struct RecordingView: View {
     private func handleSaved() {
         AnalyticsService.shared.trackEvent(AnalyticsEvents.recordSave, parameters: [AnalyticsParams.category: selectedCategory.rawValue])
         activityVM.syncWidgetData()
-        // 연속 기록: 창은 그대로 둔다(수유→기저귀→수면 연달아 기록). 칸은 저장할 때 이미 비웠다 —
-        // 여기서 또 비우면 그사이 새로 넣은 것이 지워진다.
-        withAnimation {
-            savedMessage = "저장됐어요 · 이어서 기록할 수 있어요"
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            withAnimation { savedMessage = nil }
+        // 하나 저장하면 창을 닫는다(PO 2026-12-21). 다른 칸 · 다른 탭에 넣던 것이 남았으면 닫지 않는다 — 닫으면 그것이 사라진다.
+        // 칸은 저장할 때 이미 비웠다 — 여기서 또 비우면 그사이 새로 넣은 것이 지워진다.
+        switch activityVM.afterSave {
+        case .close:
+            close()
+            // 망이 끊겨 「오프라인 저장됨」이 떠 있으면 덮지 않는다
+            if InfoToastCenter.shared.message == nil { InfoToastCenter.shared.show("저장됐어요") }
+        case .stay(let left):
+            withAnimation {
+                savedMessage = "저장됐어요 · \(left)"
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                withAnimation { savedMessage = nil }
+            }
         }
     }
 
