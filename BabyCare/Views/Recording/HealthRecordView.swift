@@ -134,8 +134,10 @@ struct HealthRecordView: View {
                 await productVM.deductFromProduct(selected, userId: userId)
             }
         }, onFinished: { onSaved?() })
-        // 저장이 다 끝난 뒤에 묻는다 — 용품 고르기 창 뒤에서 물으면 그 창이 닫혀 재고가 줄지 않는다
-        .medicationQuestion(activityVM, babyName: babyVM.selectedBaby?.name, isOnTop: !saveFlow.isSaving)
+        // 저장이 다 끝난 뒤에 묻는다 — 용품 고르기 창 뒤에서 물으면 그 창이 닫혀 재고가 줄지 않는다.
+        // 창이 남을 때만 여기서 묻는다(넣던 것이 남았다 · `afterSave`) — 닫힐 창에서 물으면 닫히며 물음이 사라진다. 닫히면 앱 뿌리가 묻는다.
+        .medicationQuestion(activityVM, babyName: babyVM.selectedBaby?.name,
+                            isOnTop: !saveFlow.isSaving && activityVM.afterSave != .close)
     }
 
     // MARK: - Actions

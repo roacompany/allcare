@@ -566,6 +566,7 @@ final class RecordFormTests: XCTestCase {
         XCTAssertLessThan(abs(diaper.startTime.timeIntervalSinceNow), 5)
         XCTAssertTrue(vm.hasUnsavedInput, "수유에 넣던 것이 남아 있다")
         XCTAssertEqual(vm.unsavedInputText, "수유 탭에 입력한 내용이 저장되지 않습니다.")
+        XCTAssertEqual(vm.afterSave, .stay(left: "수유 탭에 입력한 내용이 남아 있어요"), "닫으면 수유에 넣던 것이 사라진다")
 
         vm.moveTab(from: .diaper, to: .feeding)
         vm.form.prefill { $0.amount = "120" }   // 수유 칸이 다시 뜨며 지난 양을 채우려 한다
@@ -591,6 +592,19 @@ final class RecordFormTests: XCTestCase {
         XCTAssertEqual(vm.unsavedInputText, "수유, 건강 탭에 입력한 내용이 저장되지 않습니다.")
         vm.sleepQuality = .good
         XCTAssertEqual(vm.unsavedInputText, "수유, 수면, 건강 탭에 입력한 내용이 저장되지 않습니다.", "지금 탭도 함께 말한다")
+    }
+
+    // MARK: - 하나 저장하면 창을 닫는다 — 넣던 것이 남았으면 닫지 않는다 (PO 2026-12-21)
+
+    func testAfterSave_closesTheWindow_whenNothingElseIsTyped() async {
+        let vm = quietViewModel()
+        vm.resetForm()
+        open(.diaperWet, in: vm)
+        guard case .saved = await save(.diaperWet, in: vm) else { return XCTFail("기저귀가 저장되지 않았다") }
+        XCTAssertEqual(vm.afterSave, .close)
+
+        vm.note = "ㅁ"   // 저장을 기다리는 사이 새로 넣었다
+        XCTAssertEqual(vm.afterSave, .stay(left: "입력한 내용이 남아 있어요"))
     }
 
     // MARK: - 「정지」로 잰 시간 — 저장하거나 창을 닫을 때까지 그 기록 칸에 남는다 (점검표 167)
@@ -771,12 +785,14 @@ final class RecordFormTests: XCTestCase {
         XCTAssertLessThan(abs(medication.startTime.timeIntervalSinceNow), 5)
         XCTAssertTrue(vm.hasUnsavedInput)
         XCTAssertEqual(vm.unsavedInputText, "체온에 입력한 내용이 저장되지 않습니다.", "방금 저장한 투약이 안 된 것으로 읽히지 않게")
+        XCTAssertEqual(vm.afterSave, .stay(left: "체온에 입력한 내용이 남아 있어요"), "닫으면 체온이 사라진다")
 
         open(.temperature, in: vm)
         guard case .saved(let temperature) = await save(.temperature, in: vm) else { return XCTFail("체온이 저장되지 않았다") }
         XCTAssertEqual(temperature.temperature, 38.5)
         XCTAssertEqual(temperature.startTime, start)
         XCTAssertFalse(vm.hasUnsavedInput)
+        XCTAssertEqual(vm.afterSave, .close, "넣던 것을 다 저장했다")
     }
 
     /// 체온과 약을 둘 다 적어 두고 번갈아 봐도 서로의 자리를 덮지 않는다.
