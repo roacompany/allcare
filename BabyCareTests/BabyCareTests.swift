@@ -536,7 +536,7 @@ final class BabyCareTests: XCTestCase {
                        "모유수유는 시간이 핵심 → 원탭 타이머 시작(즉시저장 아님)")
         // 회귀 가드: 나머지 모드는 그대로
         XCTAssertEqual(RecordEntryRule.mode(for: .diaperWet), .instant)
-        XCTAssertEqual(RecordEntryRule.mode(for: .feedingSnack), .instant)
+        XCTAssertEqual(RecordEntryRule.mode(for: .feedingSnack), .detail, "간식은 창을 연다(2026-12-21)")
         XCTAssertEqual(RecordEntryRule.mode(for: .feedingBottle), .detail)
         XCTAssertEqual(RecordEntryRule.mode(for: .feedingPumping), .detail, "짜기는 양 입력 시트")
         XCTAssertEqual(RecordEntryRule.mode(for: .sleep), .detail)
@@ -2639,23 +2639,7 @@ final class BabyCareTests: XCTestCase {
         XCTAssertTrue(events.contains { $0.kind == .safe }, "3회 연속 good 시 safe 이벤트가 있어야 합니다")
     }
 
-    // Test 7: 자동 제안 트리거 — allergy reaction 시 true
-    func testFoodSafety_shouldSuggest_allergyReaction_returnsTrue() {
-        let activity = makeSolidActivity(foodName: "우유", reaction: .allergy)
-        XCTAssertTrue(FoodSafetyService.shouldSuggestAllergyRecord(for: activity))
-    }
-
-    // Test 8: 자동 제안 트리거 — refused reaction 시 true
-    func testFoodSafety_shouldSuggest_refusedReaction_returnsTrue() {
-        let activity = makeSolidActivity(foodName: "새우", reaction: .refused)
-        XCTAssertTrue(FoodSafetyService.shouldSuggestAllergyRecord(for: activity))
-    }
-
-    // Test 9: 자동 제안 트리거 — good reaction 시 false
-    func testFoodSafety_shouldSuggest_goodReaction_returnsFalse() {
-        let activity = makeSolidActivity(foodName: "바나나", reaction: .good)
-        XCTAssertFalse(FoodSafetyService.shouldSuggestAllergyRecord(for: activity))
-    }
+    // Test 7~9(자동 제안 트리거)는 2026-12-21 이유식 창이 「건강 탭에 알레르기 기록하기」 단추로 바꿔 뺐다.
 
     // Test 10: allFoodNames — 콤마 구분 식품 분리 처리
     func testFoodSafety_allFoodNames_commaSeparated_splitCorrectly() {

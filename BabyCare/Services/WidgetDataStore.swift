@@ -54,6 +54,8 @@ enum WidgetDataStore {
         static let todaySleepMinutes = "widget_todaySleepMinutes"
         static let todayDiaperCount = "widget_todayDiaperCount"
         static let todayTotalMl = "widget_todayTotalMl"
+        /// 홈과 같은 하루 섭취량 글(「320ml·g」) — 이유식 g 이 들어 숫자 하나로는 단위를 못 싣는다(2026-12-21).
+        static let todayIntakeText = "widget_todayIntakeText"
         static let recentActivities = "widget_recentActivities"
         static let lastSleepDuration = "widget_lastSleepDuration"
         // Phase 2 — 위젯 강화
@@ -80,6 +82,7 @@ enum WidgetDataStore {
         todaySleepMinutes: Int = 0,
         todayDiaperCount: Int = 0,
         todayTotalMl: Double = 0,
+        todayIntakeText: String? = nil,
         recentActivities: [WidgetActivity] = [],
         lastSleepDuration: String? = nil,
         nextFeedingEstimate: Date? = nil,
@@ -102,6 +105,7 @@ enum WidgetDataStore {
         defaults.set(todaySleepMinutes, forKey: Keys.todaySleepMinutes)
         defaults.set(todayDiaperCount, forKey: Keys.todayDiaperCount)
         defaults.set(todayTotalMl, forKey: Keys.todayTotalMl)
+        defaults.set(todayIntakeText, forKey: Keys.todayIntakeText)
         defaults.set(lastSleepDuration, forKey: Keys.lastSleepDuration)
 
         if let data = try? JSONEncoder().encode(recentActivities) {
@@ -181,6 +185,10 @@ enum WidgetDataStore {
 
     static var todayTotalMl: Double {
         defaults.double(forKey: Keys.todayTotalMl)
+    }
+
+    static var todayIntakeText: String? {
+        defaults.string(forKey: Keys.todayIntakeText)
     }
 
     static var lastSleepDuration: String? {

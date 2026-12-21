@@ -40,13 +40,9 @@ enum ActivityDraftBuilder {
             a.amount = ml
             a.side = draft.side
             a.pumpStorage = draft.pumpStorage   // 짜기 배치 보관(유통기한·재고)
-        case .feedingSolid:
-            a.foodName = draft.foodName.isEmpty ? nil : draft.foodName
-            a.foodAmount = draft.foodAmount.isEmpty ? nil : draft.foodAmount
-            a.foodReaction = draft.foodReaction
-        case .feedingSnack:
-            a.foodName = draft.foodName.isEmpty ? nil : draft.foodName
-            a.foodAmount = draft.foodAmount.isEmpty ? nil : draft.foodAmount
+        case .feedingSolid, .feedingSnack:
+            // 고른 만든 이유식이 없으면 적혀 있던 이름 · 양을 그대로 둔다(옛 기록 고치기 · 간식) — 없으면 「시각만」.
+            MealFields(draft: draft).write(into: &a, newFoods: draft.foodNewIngredients)
         case .sleep:
             a.sleepQuality = draft.sleepQuality
             a.sleepMethod = draft.sleepMethod

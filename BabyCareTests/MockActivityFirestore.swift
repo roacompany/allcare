@@ -60,6 +60,23 @@ final class MockActivityFirestore: ActivityFirestoreProviding, @unchecked Sendab
         return rangeByBaby[babyId] ?? activitiesByRange
     }
 
+    /// 이유식 · 간식 기록 — nil 이면 「모른다」(망이 없고 받아 둔 것도 없다).
+    var foodRecordsByBaby: [String: [Activity]?] = [:]
+    /// 망이 없어 이 휴대폰에 받아 둔 것만 오는 아기 — 빠진 옛 끼니가 있을 수 있다.
+    var foodRecordsFromCache: Set<String> = []
+    private(set) var foodFetchCalls: [String] = []
+
+    func fetchFoodRecords(userId: String, babyId: String, limit: Int) async throws -> FoodRecordsAnswer {
+        try await answer(babyId)
+        foodFetchCalls.append(babyId)
+        let isComplete = !foodRecordsFromCache.contains(babyId)
+        if let known = foodRecordsByBaby[babyId] {
+            return known.map { FoodRecordsAnswer(records: $0, isComplete: isComplete) } ?? FoodRecordsAnswer(records: [], isComplete: false)
+        }
+        let records = (rangeByBaby[babyId] ?? activitiesByRange).filter { $0.type == .feedingSolid || $0.type == .feedingSnack }
+        return FoodRecordsAnswer(records: records, isComplete: isComplete)
+    }
+
     private func answer(_ babyId: String) async throws {
         let held = heldAnswers[babyId]   // 물은 순간에 정한다 — 물은 뒤에 풀어도 이 답은 붙잡혀 있다
         fetchCalls.append(babyId)

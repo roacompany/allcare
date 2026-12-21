@@ -16,10 +16,13 @@ enum RecordEntryRule {
         switch type {
         case .feedingBreast:
             return .timer   // 모유수유 = 시간이 핵심 → 원탭 타이머 시작(즉시저장 아님)
-        case .feedingSolid, .feedingSnack,
-             .diaperWet, .diaperDirty, .diaperBoth, .bath:
+        case .diaperWet, .diaperDirty, .diaperBoth, .bath:
             // 입력이 꼭 필요 없는 것 = 원탭 즉시(예전 그리드 속도 복원 — 시트+저장 강요 안 함).
             return .instant
+        case .feedingSolid, .feedingSnack:
+            // 이유식 · 간식은 창을 연다 — 먹은 것 · 양 · 반응을 적어야 영양과 섭취량이 셈해진다(2026-12-21 시안 V3 결정 ②).
+            // 창의 「시각만 저장」이 예전 원탭 저장을 대신한다.
+            return .detail
         case .feedingBottle, .feedingPumping, .sleep, .temperature, .medication:
             // 양(mL)·타이머·값이 없으면 저장이 무의미한 것만 시트.
             return .detail

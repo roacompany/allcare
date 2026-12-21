@@ -95,10 +95,10 @@ final class CalendarViewModel: UserScoped {
         activitiesStartedOnSelectedDate.filter { $0.type.category == .diaper }.count
     }
 
-    var totalMl: Double {
-        activitiesStartedOnSelectedDate.filter { $0.type.category == .feeding }
-            .compactMap(\.amount).reduce(0, +)
-    }
+    /// 그날 섭취량 — 홈과 같은 셈(분유 · 모유(병) ml + 이유식 g · 2026-12-21 결정 ④).
+    var intake: IntakeTotal { IntakeTotal.of(activitiesStartedOnSelectedDate) }
+
+    var totalMl: Double { intake.milkMl }
 
     var hasDailySummary: Bool {
         !activitiesForDate.isEmpty
@@ -205,8 +205,10 @@ final class CalendarViewModel: UserScoped {
         var dots: [Date: Set<CalendarEventType>] = [:]
         for activity in activities where activity.type.category != .pumping && activity.type.category != .unknown {
             // 자정 넘김 기록(밤잠)은 걸친 날짜 전부에 dot — 시작일에만 귀속시키지 않는다
+            // 이유식 · 간식은 수유와 같은 점 — 먹은 날(2026-12-21 결정 ④는 횟수만 가른다 · 지금 앱과 같은 모양)
+            let category: Activity.ActivityCategory = activity.type.category == .solid ? .feeding : activity.type.category
             for day in ActivityDayAttribution.spannedDays(activity) {
-                dots[day, default: []].insert(.activity(activity.type.category))
+                dots[day, default: []].insert(.activity(category))
             }
         }
         return dots

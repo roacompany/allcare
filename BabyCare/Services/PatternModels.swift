@@ -147,6 +147,9 @@ struct FeedingPattern {
     let peakHours: [Int]
     let dailyCounts: [(date: Date, count: Int)]
     let previousDailyAverage: Double?
+    /// 하루 평균 섭취량 — 홈과 같은 셈(분유 · 모유(병) ml + 이유식 g · 2026-12-21 결정 ④).
+    /// ⚠️ `dailyMlAverage` 는 젖병 ml 만이다 — 주간 기록(`feeding.volume`)의 뜻이라 바꾸지 않는다.
+    let dailyIntake: IntakeTotal
 }
 
 struct SleepPattern {

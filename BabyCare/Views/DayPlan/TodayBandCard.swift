@@ -234,6 +234,7 @@ private struct DayBandStrip: View {
         }
         switch type.category {
         case .feeding: return DS2.Color.feeding
+        case .solid: return AppColors.solidColor
         case .sleep: return DS2.Color.sleep
         case .diaper: return DS2.Color.diaper
         case .health: return DS2.Color.bath        // 목욕·체온·투약이 한 버킷(기존 앱 분류 그대로)

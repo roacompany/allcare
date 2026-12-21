@@ -22,6 +22,7 @@ enum ExportService {
             var detail = ""
             if let side = a.side { detail = side.displayName }
             if let med = a.medicationName { detail = med }
+            if a.type.category == .solid { detail = mealDetail(a) }   // 재료와 g 까지(점검표 28)
             let duration = a.duration.map { String(Int($0 / 60)) } ?? ""
             // 유축 row는 유축량(ml) 컬럼에, 그 외는 섭취 양(ml) 컬럼에 — 상호 배타 공란
             let isPumping = a.type.category == .pumping
@@ -33,6 +34,14 @@ enum ExportService {
             csv += "\(dateStr),\(timeStr),\(type),\(detail),\(duration),\(intake),\(pumped),\(temp),\(note)\n"
         }
         return csv
+    }
+
+    /// 「소고기애호박죽 1통 / 다 먹음 80g (쌀 10g / 소고기 8g / 애호박 6g) / 알레르기 반응: 소고기」 — 쉼표는 칸을 가른다.
+    static func mealDetail(_ a: Activity) -> String {
+        var parts = [MealText.rowLine(a)]
+        if let ingredients = MealText.rowIngredients(a) { parts[0] += " (\(ingredients))" }
+        parts += MealText.rowTags(a)
+        return parts.joined(separator: " / ").replacingOccurrences(of: ", ", with: " / ").replacingOccurrences(of: ",", with: " ")
     }
 
     static func generateCSV(activities: [Activity], babyName: String) -> URL? {

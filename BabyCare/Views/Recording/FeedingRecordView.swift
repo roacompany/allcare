@@ -39,7 +39,6 @@ struct FeedingRecordView: View {
                 )
                 timerSection
                 breastSideSection
-                foodSections
                 bottleAmountSection(vm: vm)
                 pumpingSection(vm: vm)
 
@@ -107,18 +106,6 @@ struct FeedingRecordView: View {
             .background(accentColor.opacity(0.06))
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .padding(.horizontal)
-        }
-    }
-
-    @ViewBuilder
-    private var foodSections: some View {
-        if type == .feedingSolid {
-            SolidFoodSection(accentColor: accentColor)
-                .padding(.horizontal)
-        }
-        if type == .feedingSnack {
-            SnackSection(accentColor: accentColor)
-                .padding(.horizontal)
         }
     }
 

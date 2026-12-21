@@ -59,23 +59,14 @@ struct ActivityRow: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    if let food = activity.foodName {
-                        Text(food)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    if let foodAmt = activity.foodAmount {
-                        Text(foodAmt)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if let reaction = activity.foodReaction {
-                        Text(reaction.displayName)
-                            .font(.caption)
-                            .foregroundStyle(reaction.needsAttention ? .red : .secondary)
+                    if activity.type.category == .solid {
+                        // 「소고기애호박죽 1통, 다 먹음」 한 줄(점검표 28) — 알레르기는 빨갛게 따로
+                        MealRowDetail(activity: activity, isCompact: true)
+                        if activity.foodAllergyFlag {
+                            Text(Activity.FoodReaction.allergy.displayName)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                        }
                     }
 
                     if let color = activity.stoolColor {
@@ -110,6 +101,7 @@ struct ActivityRow: View {
     private func colorForType(_ type: Activity.ActivityType) -> Color {
         switch type.category {
         case .feeding: AppColors.feedingColor
+        case .solid: AppColors.solidColor
         case .sleep: AppColors.sleepColor
         case .diaper: AppColors.diaperColor
         case .health: AppColors.medicationColor

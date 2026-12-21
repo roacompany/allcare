@@ -83,8 +83,15 @@ struct CalendarView: View {
                 Task { await loadData() }
             }
             .sheet(item: $editingActivity) { activity in
-                ActivityEditSheet(activity: activity) { change(activity, to: $0) }
-                .presentationDetents([.medium])
+                Group {
+                    if activity.type.category == .solid {
+                        MealEditSheet(activity: activity, onSave: { change(activity, to: $0) },
+                                      onDelete: { change($0, to: nil) })
+                    } else {
+                        ActivityEditSheet(activity: activity) { change(activity, to: $0) }
+                            .presentationDetents([.medium])
+                    }
+                }
                 .onAppear {
                     // category = 영어 rawValue (한글 displayName 금지)
                     AnalyticsService.shared.trackEvent(

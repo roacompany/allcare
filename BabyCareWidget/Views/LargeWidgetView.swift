@@ -31,7 +31,7 @@ struct LargeWidgetView: View {
                     color: WidgetColors.feeding(colorScheme),
                     title: "수유",
                     value: "\(entry.todayFeedingCount)회",
-                    sub: entry.todayTotalMl > 0 ? "\(Int(entry.todayTotalMl))ml" : nil
+                    sub: entry.intakeText
                 )
                 summaryCard(
                     icon: "moon.zzz.fill",

@@ -250,7 +250,8 @@ final class ActivityDraftBuilderTests: XCTestCase {
 
     func test_recordEntryRule_instantTypes() {
         // 입력 불필요 = 원탭 즉시. 모유수유(feedingBreast)는 timer로 분리 → instant 아님(별도 timer 테스트).
-        let instant: [Activity.ActivityType] = [.feedingSolid, .feedingSnack, .diaperWet, .diaperDirty, .diaperBoth, .bath]
+        // 이유식 · 간식은 창을 연다(2026-12-21 시안 V3 결정 ② · 창의 「시각만 저장」이 원탭을 대신한다).
+        let instant: [Activity.ActivityType] = [.diaperWet, .diaperDirty, .diaperBoth, .bath]
         for t in instant {
             XCTAssertEqual(RecordEntryRule.mode(for: t), .instant, "\(t) should be instant")
         }
@@ -258,7 +259,8 @@ final class ActivityDraftBuilderTests: XCTestCase {
 
     func test_recordEntryRule_detailTypes() {
         // 양·타이머·값 필요한 것만 시트
-        let detail: [Activity.ActivityType] = [.feedingBottle, .feedingPumping, .sleep, .temperature, .medication]
+        let detail: [Activity.ActivityType] = [.feedingBottle, .feedingPumping, .sleep, .temperature, .medication,
+                                                .feedingSolid, .feedingSnack]
         for t in detail {
             XCTAssertEqual(RecordEntryRule.mode(for: t), .detail, "\(t) should be detail")
         }

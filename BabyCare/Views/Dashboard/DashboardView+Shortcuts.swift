@@ -189,6 +189,21 @@ extension DashboardView {
             }
             .buttonStyle(.plain)
 
+            Button { showIntakeToday = true } label: {
+                HealthStyleFavoriteCard(
+                    icon: "fork.knife",
+                    title: "섭취량",
+                    value: activityVM.todayIntake.totalText,
+                    unit: activityVM.todayIntake.unitText,
+                    supporting: activityVM.todayIntake.partsText ?? "오늘 기록 없음",
+                    detail: intakeIronText,
+                    tint: AppColors.solidEmphasis,
+                    isWaiting: activityVM.isWaitingForRecords
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("home.intake")
+
             NavigationLink {
                 StatsView()
             } label: {
@@ -229,6 +244,13 @@ extension DashboardView {
             parts.append("\(Int(activityVM.todayTotalMl))ml")
         }
         return parts.isEmpty ? "오늘 기록 없음" : parts.joined(separator: " · ")
+    }
+
+    /// 「이유식 2끼에서 철분 0.4mg」 — 영양을 아는 끼니가 있을 때만.
+    private var intakeIronText: String? {
+        let day = activityVM.todayMealNutrients
+        guard day.meals > 0 else { return nil }
+        return "이유식 \(day.meals)끼에서 철분 \(NutrientText.iron(day.total.iron))"
     }
 
     private var sleepValueText: String {

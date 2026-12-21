@@ -108,6 +108,42 @@ final class EmulatorRecordTests: XCTestCase {
         XCTAssertTrue(vm.todayActivities.isEmpty)
     }
 
+    /// 이유식 한 끼 — 만든 것 · 통 수 · 먹은 몫이 서버에 남아 그대로 읽히고, 옛 판이 읽는 이름 · 양 · 반응 칸도 같이 적힌다.
+    func test_meal_keepsItsBatchOnTheServer_andWritesTheFieldsOlderPhonesRead() async throws {
+        let me = try await FirebaseEmulator.signUp("owner")
+        let vm = records(of: me)
+        let batch = FoodBatch(id: "batch-1", name: "소고기애호박죽",
+                              ingredients: [FoodIngredient(name: "쌀", grams: 40), FoodIngredient(name: "소고기", grams: 32),
+                                            FoodIngredient(name: "애호박", grams: 24)],
+                              portions: 4, unit: .tub, portionGrams: 80, madeAt: Date(timeIntervalSince1970: 1_800_000_000))
+        var fields = MealFields()
+        fields.servings = [FoodServing(batch: batch, count: 1)]
+        fields.share = 1
+        fields.appetite = .good
+        fields.allergy = true
+        fields.allergyIngredients = ["소고기"]
+        var meal = Activity(babyId: baby, type: .feedingSolid, startTime: Date().addingTimeInterval(-60))
+        fields.write(into: &meal, newFoods: ["애호박"])
+        await vm.savePrebuiltActivity(meal, userId: me.uid, currentUserId: me.uid)
+        try await me.firestore.waitForPendingWrites()
+
+        let onServer = try await stored(meal, of: me.uid)
+        let raw = try XCTUnwrap(onServer)
+        XCTAssertEqual(raw["foodName"] as? String, "쌀, 소고기, 애호박", "옛 판은 먹은 것을 여기서 읽는다")
+        XCTAssertEqual(raw["foodAmount"] as? String, "80g")
+        XCTAssertEqual(raw["foodReaction"] as? String, "allergy", "옛 판도 알레르기로 본다")
+        XCTAssertEqual((raw["foodServings"] as? [[String: Any]])?.count, 1)
+
+        let back = try await me.service.fetchActivities(userId: me.uid, babyId: baby, date: Date())
+        let read = try XCTUnwrap(back.first { $0.id == meal.id })
+        XCTAssertEqual(read.foodServings, meal.foodServings)
+        XCTAssertEqual(read.foodEatenShare, 1)
+        XCTAssertEqual(read.foodAppetite, .good)
+        XCTAssertEqual(read.foodAllergyIngredients, ["소고기"])
+        XCTAssertEqual(read.foodNewIngredients, ["애호박"])
+        XCTAssertEqual(IntakeTotal.of([read]).solidGrams, 80)
+    }
+
     /// 가족 공유가 끝난 사람이 고치고 지운다 — 화면이 제자리로 돌아오고 까닭을 말한다.
     func test_formerFamily_changesAreTakenBack() async throws {
         let stranger = try await FirebaseEmulator.signUp("joiner")

@@ -99,7 +99,8 @@ enum WeeklyInsightService {
     static func metricHistory(from snapshots: [WeeklyMetricSnapshot]) -> [String: [Double]] {
         var out: [String: [Double]] = [:]
         for snap in snapshots {
-            for (key, value) in snap.metrics {
+            for key in snap.metrics.keys {
+                guard let value = snap.comparableValue(for: key) else { continue }   // 이유식이 섞인 옛 주
                 out[key, default: []].append(value)
             }
         }

@@ -850,14 +850,16 @@ final class RecordFormTests: XCTestCase {
     }
 
     /// 🩸 이유식에 양과 「알레르기」를 적다 간식을 고르면, 간식 화면에 안 보이는 「50g」이 간식으로 저장되고 반응은 말없이 빠졌다.
+    /// 이유식과 간식은 고르는 것이 달라(만든 이유식 · 먹은 몫 / 간식 이름 · 양) 이름도 따라가지 않는다(2026-12-21).
     func testFoodDetails_stayWithTheirKind() async {
         let vm = quietViewModel()
         vm.resetForm()
         open(.feedingSolid, in: vm)
         vm.foodName = "땅콩죽"
         open(.feedingSnack, in: vm)
-        XCTAssertEqual(vm.foodName, "땅콩죽", "음식 이름은 두 종류에 다 있다")
+        XCTAssertEqual(vm.foodName, "", "이유식에 적은 이름은 간식으로 따라가지 않는다")
         open(.feedingSolid, in: vm)
+        XCTAssertEqual(vm.foodName, "땅콩죽")
         vm.foodAmount = "50g"
         vm.foodReaction = .allergy
         open(.feedingSnack, in: vm)

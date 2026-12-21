@@ -207,6 +207,9 @@ struct TimelineRow: View {
                             .lineLimit(1)
                     }
                 }
+                if activity.type.category == .solid {
+                    MealRowDetail(activity: activity)
+                }
             }
 
             Spacer()
@@ -220,6 +223,7 @@ struct TimelineRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel({
             var parts = [activity.displayLabel]
+            if activity.type.category == .solid { parts.append(MealText.rowLine(activity)) }
             if let durationText = activity.durationText { parts.append(durationText) }
             if let amountText = activity.amountText { parts.append(amountText) }
             parts.append(activity.startTime.timeAgo())

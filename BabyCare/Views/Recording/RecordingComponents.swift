@@ -7,8 +7,9 @@ struct CategoryTabBar: View {
     /// 탭을 옮겼다 — (떠난 탭, 새 탭). 새 탭의 폼이 뜨기 전에 부른다.
     var onChange: ((Activity.ActivityCategory, Activity.ActivityCategory) -> Void)? = nil
 
-    // 유축(.pumping)은 빠른기록 그리드 미니시트 전용 — 풀폼 탭바엔 미노출.
-    static let tabs: [Activity.ActivityCategory] = [.feeding, .sleep, .diaper, .health]
+    // 유축(.pumping)은 빠른기록 그리드 미니시트 전용 — 풀폼 탭바엔 미노출(유축 기록은 수유 칸 안에 있다).
+    // 이유식은 수유와 따로 센다 — 위쪽 칸도 따로 둔다(2026-12-21 시안 V3 결정 ③).
+    static let tabs: [Activity.ActivityCategory] = [.feeding, .solid, .sleep, .diaper, .health]
 
     var body: some View {
         HStack(spacing: 4) {
@@ -48,7 +49,8 @@ struct CategoryTabBar: View {
 
     func categoryIcon(_ cat: Activity.ActivityCategory) -> String {
         switch cat {
-        case .feeding: "fork.knife"
+        case .feeding: "waterbottle.fill"
+        case .solid:   "fork.knife"
         case .sleep:   "moon.zzz.fill"
         case .diaper:  "humidity.fill"
         case .health:  "heart.fill"
@@ -67,22 +69,14 @@ struct FeedingSubPicker: View {
     let feedingTypes: [(Activity.ActivityType, String, String)] = [
         (.feedingBreast, "모유",    "figure.and.child.holdinghands"),
         (.feedingBottle, "분유",    "waterbottle.fill"),
-        (.feedingSolid,  "이유식",  "fork.knife"),
-        (.feedingSnack,  "간식",    "carrot.fill"),
         (.feedingPumping, "유축",    "drop.fill"),
     ]
 
-    // 칩 색 = Activity 단일 소스(emphasisColor) — 모유/분유=수유 계열, 이유식/간식=민트 계열, 유축=보라(생산).
+    // 칩 색 = Activity 단일 소스(emphasisColor) — 모유/분유=수유 계열, 유축=보라(생산).
+    // 이유식 · 간식은 위쪽 「이유식」 칸으로 옮겼다(2026-12-21 시안 V3 결정 ③).
 
     var body: some View {
-        // 평소엔 한 줄 5칸, 큰 Dynamic Type에서 잘리면 3+2 두 줄로 reflow (a11y)
-        ViewThatFits(in: .horizontal) {
-            chipRow(feedingTypes)
-            VStack(spacing: 8) {
-                chipRow(Array(feedingTypes.prefix(3)))
-                chipRow(Array(feedingTypes.suffix(from: 3)))
-            }
-        }
+        chipRow(feedingTypes)
     }
 
     @ViewBuilder

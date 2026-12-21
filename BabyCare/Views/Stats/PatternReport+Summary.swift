@@ -87,6 +87,7 @@ extension PatternReportView {
     func donutColor(_ category: Activity.ActivityCategory) -> Color {
         switch category {
         case .feeding: feedingColor
+        case .solid: AppColors.solidColor
         case .sleep: sleepColor
         case .diaper: diaperColor
         case .health: healthColor

@@ -111,7 +111,7 @@ struct TodaySummaryWidgetView: View {
                         format: NSLocalizedString("widget.count.times", comment: ""),
                         entry.todayFeedingCount
                     ),
-                    sub: entry.todayTotalMl > 0 ? "\(Int(entry.todayTotalMl))ml" : nil
+                    sub: entry.intakeText
                 )
                 summaryCard(
                     icon: "moon.zzz.fill",

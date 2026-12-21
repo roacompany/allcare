@@ -73,6 +73,11 @@ extension ActivityViewModel {
         d.foodName = input.foodName
         d.foodAmount = input.foodAmount
         d.foodReaction = input.foodReaction
+        d.foodServings = input.foodServings
+        d.foodEatenShare = input.foodEatenShare
+        d.foodAllergy = input.foodAllergy
+        d.foodAllergyIngredients = input.foodAllergyIngredients
+        d.foodNewIngredients = newFoods(in: type, input: input, at: times.start, editing: nil)
         d.temperatureText = input.temperatureInput
         d.medicationName = input.medicationName
         d.medicationDosage = input.medicationDosage
@@ -142,6 +147,10 @@ extension ActivityViewModel {
             recentWeekActivities.append(activity)
         }
         if recordingDay != nil { knownRecords.append(activity) }
+        if activity.type.category == .solid {
+            if isLoadingFoodHistory { foodHistoryChanges.note(activity.id, activity) }
+            if foodRecordsBabyId == activity.babyId { foodRecords.insert(activity, at: 0) }
+        }
     }
 
     /// .unknown 저장 시도 진단 로깅 (forward-compat 센티넬은 정상 흐름에서 도달 불가 — 도달 시 버그 신호)
@@ -222,7 +231,7 @@ extension ActivityViewModel {
 
     /// 들고 있는 기록 목록 전부 — 하나라도 빠지면 「마지막 ○○」 · 열 경고 · 유축 재고가 지운 기록을 본다.
     static let recordLists: [ReferenceWritableKeyPath<ActivityViewModel, [Activity]>] = [
-        \.todayActivities, \.recentWeekActivities, \.recentTemperatureActivities, \.inventoryActivities
+        \.todayActivities, \.recentWeekActivities, \.recentTemperatureActivities, \.inventoryActivities, \.foodRecords
     ]
 
     private func change(_ activity: Activity, to updated: Activity?, _ write: () async throws -> Void) async -> Error? {
@@ -231,9 +240,11 @@ extension ActivityViewModel {
             ListUndo(&self[keyPath: list], id: activity.id, to: updated).map { (list: list, undo: $0) }
         }
         if isLoading, isShown(activity) { changesWhileLoading.note(activity.id, updated) }
+        if isLoadingFoodHistory, isShown(activity) { foodHistoryChanges.note(activity.id, updated) }
         if !undos.isEmpty { recordsDidChange() }
         guard let rejection = await serverRejection(of: write) else { return nil }
         changesWhileLoading.forget(activity.id)
+        foodHistoryChanges.forget(activity.id)   // 지난 끼니를 받는 사이 고쳤다가 거부됐으면 받은 목록에 얹지 않는다
         // 기다리는 사이 다른 아기를 골랐거나(쌍둥이) 로그아웃했으면 그 목록에 넣지 않는다
         if !undos.isEmpty, shownBaby?.id == babyId {
             for (list, undo) in undos { undo.putBack(in: &self[keyPath: list]) }

@@ -130,8 +130,9 @@ extension Activity {
         return "\(minutes)분"
     }
 
+    /// 젖병 · 유축의 ml. 이유식 · 간식의 양은 g 글(`MealText`)로만 보인다 — ml 값이 들어 있어도 붙이지 않는다.
     var amountText: String? {
-        guard let amount else { return nil }
+        guard let amount, type.category != .solid else { return nil }
         return "\(Int(amount))ml"
     }
 }

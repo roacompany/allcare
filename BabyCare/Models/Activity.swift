@@ -39,6 +39,18 @@ struct Activity: Identifiable, Codable, Hashable {
     /// "없는 것"과 "앱에서 온 것"은 다르고, 섞으면 채택률이 거짓이 된다.
     var source: RecordSource?
 
+    // 이유식 — 재료마다 g · 영양 · 섭취량 (2026-12-21 시안 V3 · 모두 optional · 옛 판은 모르는 칸을 무시한다)
+    /// 차린 것 — 만든 이유식(재료와 무게까지) 몇 통. 가족 휴대폰 · 「최근」 목록이 여기서 꺼낸다.
+    var foodServings: [FoodServing]?
+    /// 얼마나 먹었나 — 다 먹음 1 · 조금 남김 0.75 · 반 0.5 · 조금 0.25.
+    var foodEatenShare: Double?
+    /// 알레르기 반응과 함께 고른 먹은 모습(잘 먹음 · 보통 · 안 먹음). 알레르기면 `foodReaction` 이 `.allergy` 다(옛 판도 알레르기로 본다).
+    var foodAppetite: FoodReaction?
+    /// 어느 재료 때문인 것 같나 — 빈 배열은 「모르겠어요」.
+    var foodAllergyIngredients: [String]?
+    /// 이 끼니에 처음 먹은 재료 — 저장할 때 정한다(뒤에 먹은 끼니는 보지 않는다).
+    var foodNewIngredients: [String]?
+
     /// 유축한 모유 병수유 — 섭취(.feeding)지만 'formula' 아님. 분유재고·분유량 집계서 제외용.
     var isBreastMilkBottle: Bool { type == .feedingBottle && feedingContent == .breastMilk }
     /// 진짜 분유(formula) 병수유 — 분유재고 차감·병원리포트 '분유량' 집계 대상(nil=분유).
@@ -160,8 +172,12 @@ struct Activity: Identifiable, Codable, Hashable {
 
         var category: ActivityCategory {
             switch self {
-            case .feedingBreast, .feedingBottle, .feedingSolid, .feedingSnack:
+            case .feedingBreast, .feedingBottle:
                 return .feeding
+            case .feedingSolid, .feedingSnack:
+                // 이유식 · 간식은 수유가 아니다 — 수유 횟수 · 마지막 수유 · 다음 수유 예상에서 빠진다(2026-12-21 시안 V3 결정 ④).
+                // 하루 섭취량에는 `IntakeTotal` 이 따로 더한다.
+                return .solid
             case .sleep:
                 return .sleep
             case .diaperWet, .diaperDirty, .diaperBoth:
@@ -226,13 +242,18 @@ struct Activity: Identifiable, Codable, Hashable {
     }
 
     enum ActivityCategory: String, CaseIterable {
-        case feeding, sleep, diaper, health, pumping
+        /// 수유 = 모유 · 분유(모유(병) 포함). 이유식 · 간식은 `.solid` 다.
+        case feeding
+        /// 이유식 · 간식 — 「기록하기」의 「이유식」 칸(2026-12-21). 저장하지 않는 값이다(기록에는 종류만 적힌다).
+        case solid
+        case sleep, diaper, health, pumping
         /// .unknown ActivityType의 중립 버킷 — 모든 집계(category == .feeding 등)에서 자동 배제.
         case unknown
 
         var displayName: String {
             switch self {
             case .feeding: "수유"
+            case .solid: "이유식"
             case .sleep: "수면"
             case .diaper: "기저귀"
             case .health: "건강"
@@ -246,6 +267,7 @@ struct Activity: Identifiable, Codable, Hashable {
         var emphasisColor: String {
             switch self {
             case .feeding: "feedingEmphasisColor"
+            case .solid: "solidEmphasisColor"
             case .sleep: "sleepEmphasisColor"
             case .diaper: "diaperEmphasisColor"
             case .health: "temperatureEmphasisColor"

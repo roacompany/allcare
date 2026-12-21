@@ -15,6 +15,8 @@ struct DashboardView: View {
     /// 다른 타이머가 도는 중에 홈 「모유」를 눌렀다 — 돌던 것을 어떻게 할지 묻는 중(말없이 덮어쓰지 않는다).
     @State var timerStartPrompt: TimerStartPrompt?
     @State var editingActivity: Activity?
+    /// 「오늘 먹은 양」 창 — 섭취량 칸을 누르면 연다.
+    @State var showIntakeToday = false
     /// 「삭제」를 눌렀다 — 지울지 묻는 중.
     @State var deletingActivity: Activity?
     /// 지우기 · 고치기 · 되돌리기가 안 된 까닭.
@@ -245,8 +247,12 @@ struct DashboardView: View {
             )
         }
         .sheet(item: $editingActivity) { activity in
-            ActivityEditSheet(activity: activity) { update($0) }
-                .presentationDetents([.medium])
+            if activity.type.category == .solid {
+                MealEditSheet(activity: activity, onSave: { update($0) }, onDelete: { delete($0) })
+            } else {
+                ActivityEditSheet(activity: activity) { update($0) }
+                    .presentationDetents([.medium])
+            }
         }
         .deleteQuestion($deletingActivity, text: DeleteQuestion.record) { delete($0) }
         .failureAlert($failureReason)
@@ -260,12 +266,19 @@ struct DashboardView: View {
         }
         .sheet(item: $quickInputTile, onDismiss: { activityVM.resetForm() }) { tile in
             // 통합 기록 시트 — 상세 타입(RecordEntryRule .detail)을 단일 시트로. (QuickInputSheet 대체)
-            UnifiedRecordSheet(type: tile.type, contentPreset: tile.contentPreset, onSaved: { activity in
-                showSavedFeedback(for: activity)
-            })
+            if tile.type.category == .solid {
+                MealRecordSheet(kind: tile.type, onSaved: { activity in showSavedFeedback(for: activity) })
+            } else {
+                UnifiedRecordSheet(type: tile.type, contentPreset: tile.contentPreset, onSaved: { activity in
+                    showSavedFeedback(for: activity)
+                })
+            }
         }
         .sheet(isPresented: $showPumpStock) {
             PumpedMilkStockView()
+        }
+        .sheet(isPresented: $showIntakeToday) {
+            IntakeTodaySheet()
         }
         .sheet(isPresented: Binding(
             get: { !productCandidates.isEmpty },

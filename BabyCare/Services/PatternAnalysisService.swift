@@ -80,7 +80,8 @@ enum PatternAnalysisService {
             breastVsBottleRatio: currentReport.feeding.breastVsBottleRatio,
             peakHours: currentReport.feeding.peakHours,
             dailyCounts: currentReport.feeding.dailyCounts,
-            previousDailyAverage: prevFeedingDailyAverage
+            previousDailyAverage: prevFeedingDailyAverage,
+            dailyIntake: currentReport.feeding.dailyIntake
         )
 
         let updatedSleep = SleepPattern(
@@ -178,7 +179,8 @@ enum PatternAnalysisService {
             breastVsBottleRatio: (breast: breast, bottle: bottle),
             peakHours: peakHours,
             dailyCounts: dailyCounts,
-            previousDailyAverage: nil
+            previousDailyAverage: nil,
+            dailyIntake: IntakeTotal.of(activities).perDay(days)   // 기간 안에서 시작한 것 — 양은 시작한 날에
         )
     }
 

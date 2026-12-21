@@ -35,7 +35,8 @@ struct BabyCareProvider: TimelineProvider {
             lastSleepDuration: WidgetDataStore.lastSleepDuration,
             feedingIntervalMinutes: WidgetDataStore.feedingIntervalMinutes,
             growthPercentile: WidgetDataStore.growthPercentile,
-            napPrediction: WidgetDataStore.napPrediction
+            napPrediction: WidgetDataStore.napPrediction,
+            todayIntakeText: WidgetDataStore.todayIntakeText
         )
     }
 }

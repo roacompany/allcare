@@ -44,7 +44,7 @@ extension InsightService {
     func sparklineData(for metricKey: String) -> [Double] {
         let values = weeklySnapshots
             .prefix(4)
-            .compactMap { $0.metrics[metricKey] }
+            .compactMap { $0.comparableValue(for: metricKey) }   // 이유식이 섞인 옛 주는 줄그래프에서도 뺀다
             .filter { $0 >= 0 && !$0.isNaN }
         return Array(values)
     }
