@@ -48,15 +48,19 @@ struct TravelBottomBar: View {
     var body: some View {
         HStack(spacing: Self.gap) {
             Button(action: onBack) {
-                Image(systemName: "arrow.left")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(TravelStyle.ink)
-                    .frame(width: Self.height, height: Self.height)
-                    .contentShape(Circle())
+                VStack(spacing: 1) {
+                    Image(systemName: "arrow.left")
+                        .font(.system(size: 20, weight: .medium))
+                    Text("나가기")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(TravelStyle.ink)
+                .frame(width: Self.height, height: Self.height)
+                .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .travelGlass(in: Circle())
-            .accessibilityLabel("베이비케어로 돌아가기")
+            .accessibilityLabel("여행에서 나가기, 베이비케어로 돌아가요")
             .accessibilityIdentifier("travel.back")
 
             HStack(spacing: 0) {

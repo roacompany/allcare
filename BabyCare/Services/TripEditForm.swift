@@ -121,10 +121,165 @@ enum TripMonthGrid {
     }
 }
 
+/// 기간을 바꾸면 밖으로 나가는 예약 — 저장 전에 묻는다(270 · 시안 TB-Edit-Ask).
+struct TripOutsideBookings: Equatable, Sendable, Identifiable {
+    struct Row: Equatable, Sendable, Identifiable {
+        let id: String
+        let title: String
+        let detail: String
+    }
+
+    let title: String
+    let message: String
+    let rows: [Row]
+    let widenTitle: String
+    let widenStart: Date
+    let widenEnd: Date
+
+    var id: String { rows.map(\.id).joined(separator: ",") + widenTitle }
+}
+
 enum TripEditForm {
-    /// 저장(만들기) 가능 — 도시 하나 이상 + 시작·끝 모두.
-    static func canSave(cities: [String], selection: TripDateRangeSelection) -> Bool {
-        guard !cities.isEmpty, let start = selection.start, let end = selection.end else { return false }
+    /// 옛 기간 안에 있다가 새 기간 밖으로 나가는 예약 — 없으면 nil(묻지 않는다).
+    /// 이미 밖에 있던 예약은 세지 않는다. 순서 = 항공 · 숙소 · 렌터카, 같은 종류는 날짜순.
+    static func outsideBookings(trip: Trip, start: Date, end: Date, calendar: Calendar) -> TripOutsideBookings? {
+        guard let oldStart = Trip.date(fromDayKey: trip.startDay, calendar: calendar),
+              let oldEnd = Trip.date(fromDayKey: trip.endDay, calendar: calendar) else { return nil }
+        let newStart = calendar.startOfDay(for: start)
+        let newEnd = calendar.startOfDay(for: max(end, start))
+        func leaving(_ when: TripWhen?) -> Leaving? {
+            guard let when, let day = when.startOfDay(calendar),
+                  day >= oldStart, day <= oldEnd, day < newStart || day > newEnd else { return nil }
+            return Leaving(when: when, day: day)
+        }
+        let found = trip.bookings.compactMap { leavingRow($0, leaving: leaving, calendar: calendar) }
+            .sorted { ($0.order, $0.days.first ?? .distantPast) < ($1.order, $1.days.first ?? .distantPast) }
+        guard let first = found.first else { return nil }
+
+        let days = found.flatMap(\.days)
+        let widenStart = min(newStart, days.min() ?? newStart)
+        let widenEnd = max(newEnd, days.max() ?? newEnd)
+        let shrinking = newStart >= oldStart && newEnd <= oldEnd
+        let span = "\(TripDateText.day(newStart, calendar: calendar))–\(TripDateText.day(newEnd, calendar: calendar))"
+        return TripOutsideBookings(
+            title: "\(first.subject)\(KoreanParticle.subject(after: first.subject)) 새 기간 밖이에요",
+            message: "여행을 \(span)로 \(shrinking ? "줄이면" : "바꾸면") 아래 \(countWord(found.count)) 기간 밖에 남아요.",
+            rows: found.map(\.row),
+            widenTitle: widenTitle(from: widenStart, to: widenEnd, start: newStart, end: newEnd, calendar: calendar),
+            widenStart: widenStart, widenEnd: widenEnd)
+    }
+
+    private struct Leaving {
+        let when: TripWhen
+        let day: Date
+    }
+
+    private struct LeavingRow {
+        let order: Int
+        let subject: String
+        let row: TripOutsideBookings.Row
+        let days: [Date]
+    }
+
+    private static func leavingRow(_ b: TripBooking, leaving: (TripWhen?) -> Leaving?, calendar: Calendar) -> LeavingRow? {
+        func row(_ order: Int, _ subject: String, _ title: String, _ detail: String, _ days: [Date]) -> LeavingRow {
+            LeavingRow(order: order, subject: subject, row: .init(id: b.id, title: title, detail: detail), days: days)
+        }
+        func at(_ l: Leaving, place: String? = nil) -> String {
+            [[TripDateText.day(l.day, calendar: calendar), l.when.time.map { TripDateText.time($0, calendar: calendar) }]
+                .compactMap { $0 }.joined(separator: " "), place].compactMap { $0 }.joined(separator: ", ")
+        }
+        switch b.kind {
+        case .flight:
+            guard let l = leaving(b.depart ?? b.arrive) else { return nil }
+            let home = TripRoutePlace.homeAirports
+            let direction = b.fromAirport.map(home.contains) == true ? "가는 편" : (b.toAirport.map(home.contains) == true ? "오는 편" : nil)
+            let route = (b.fromAirport == nil && b.toAirport == nil) ? nil : "\(shortAirport(b.fromAirport)) → \(shortAirport(b.toAirport))"
+            let title = [direction, b.flightNumber, route].compactMap { $0 }.joined(separator: " ")
+            return row(0, direction ?? "항공편", title, "\(at(l)) \(b.depart == nil ? "도착" : "출발")", [l.day])
+        case .hotel:
+            let name = b.name ?? "숙소"
+            switch (leaving(b.checkIn), leaving(b.checkOut)) {
+            case let (checkIn?, checkOut?):
+                return row(1, "숙소", name, "\(TripDateText.day(checkIn.day, calendar: calendar))–\(TripDateText.day(checkOut.day, calendar: calendar))",
+                           [checkIn.day, checkOut.day])
+            case let (checkIn?, nil): return row(1, "숙소", "\(name) 체크인", at(checkIn), [checkIn.day])
+            case let (nil, checkOut?): return row(1, "숙소", "\(name) 체크아웃", at(checkOut), [checkOut.day])
+            case (nil, nil): return nil
+            }
+        case .rentalCar:
+            switch (leaving(b.pickup), leaving(b.carReturn)) {
+            case let (pickup?, back?):
+                return row(2, "렌터카", "렌터카", "\(TripDateText.day(pickup.day, calendar: calendar))–\(TripDateText.day(back.day, calendar: calendar))",
+                           [pickup.day, back.day])
+            case let (pickup?, nil): return row(2, "렌터카", "렌터카 인수", at(pickup, place: b.pickupPlace), [pickup.day])
+            case let (nil, back?): return row(2, "렌터카", "렌터카 반납", at(back, place: b.returnPlace), [back.day])
+            case (nil, nil): return nil
+            }
+        case .unknown:
+            return nil
+        }
+    }
+
+    /// 「KIX」 → 「간사이」 — 모르는 코드는 그대로, 없으면 「?」.
+    private static func shortAirport(_ code: String?) -> String {
+        guard let code = code?.uppercased() else { return "?" }
+        return TripRoutePlace.airports.first { $0.code == code }?.names.first ?? code
+    }
+
+    private static func countWord(_ n: Int) -> String {
+        switch n {
+        case 1: return "예약이"
+        case 2: return "두 예약이"
+        case 3: return "세 예약이"
+        case 4: return "네 예약이"
+        default: return "예약 \(n)개가"
+        }
+    }
+
+    private static func widenTitle(from widenStart: Date, to widenEnd: Date, start: Date, end: Date, calendar: Calendar) -> String {
+        let s = TripDateText.day(widenStart, calendar: calendar)
+        let e = TripDateText.day(widenEnd, calendar: calendar)
+        switch (widenStart < start, widenEnd > end) {
+        case (true, true): return "기간을 \(s)–\(e)로"
+        case (true, false): return "기간을 \(s)부터로"
+        default: return "기간을 \(e)까지로"
+        }
+    }
+
+    /// 「만들기 · 저장」이 흐린 까닭(271 · 시안 TB-Trip-New) — 위에서 아래 순서로 처음 빈 것.
+    /// countries = 도시 → 지도가 답한 나라 · kept = 고치기 전부터 있던 도시(그대로 둔다 · PO 2026-12-21 「7:가」).
+    static func problem(cities: [String], selection: TripDateRangeSelection,
+                        countries: [String: String] = [:], kept: [String] = []) -> String? {
+        if cities.isEmpty { return "여행지를 넣어 주세요" }
+        if !outsideJapan(cities: cities, countries: countries, kept: kept).isEmpty { return "지금은 일본 여행만 만들 수 있어요" }
+        if selection.start == nil { return "출발일을 골라 주세요" }
+        if selection.end == nil { return "귀국일을 골라 주세요" }
+        return nil
+    }
+
+    /// 저장(만들기) 가능 — 도시 하나 이상 · 일본 밖 새 도시 없음 · 시작·끝 모두.
+    static func canSave(cities: [String], selection: TripDateRangeSelection,
+                        countries: [String: String] = [:], kept: [String] = []) -> Bool {
+        guard !cities.isEmpty, outsideJapan(cities: cities, countries: countries, kept: kept).isEmpty,
+              let start = selection.start, let end = selection.end else { return false }
         return end >= start
+    }
+
+    /// 도시 칩 아래 한 줄씩 — 「다낭은 베트남에 있어요.」(시안 TB-City-Ga).
+    static func countryLines(cities: [String], countries: [String: String], kept: [String]) -> [String] {
+        let names = Locale(identifier: "ko_KR")
+        return outsideJapan(cities: cities, countries: countries, kept: kept).compactMap { city, code in
+            guard let country = names.localizedString(forRegionCode: code), country != city else { return nil }
+            return "\(city)\(KoreanParticle.topic(after: city)) \(country)에 있어요."
+        }
+    }
+
+    /// 지도가 일본 밖이라고 답한 새 도시 — 답을 못 받은 도시 · 고치기 전부터 있던 도시(kept)는 막지 않는다(254 가).
+    private static func outsideJapan(cities: [String], countries: [String: String], kept: [String]) -> [(city: String, code: String)] {
+        cities.compactMap { city in
+            guard !kept.contains(city), let code = countries[city]?.uppercased(), code != "JP" else { return nil }
+            return (city, code)
+        }
     }
 }

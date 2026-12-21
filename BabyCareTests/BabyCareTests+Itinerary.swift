@@ -155,7 +155,7 @@ final class ItineraryDayTests: XCTestCase {
             "15:10 인천 출발 KE999",
             "17:00 간사이 도착, 입국",
             "18:00 렌터카 인수",
-            "교토 숙소까지 차로 약 1시간 36분, 구글지도 기준",
+            "교토 숙소까지 차로 가면 약 1시간 36분, 구글지도 기준",
             "19:36 빨라야 교토 숙소 도착"
         ])
     }
@@ -177,7 +177,7 @@ final class ItineraryDayTests: XCTestCase {
     func testMovingDayGoesCheckOutThenDriveThenCheckIn() {
         XCTAssertEqual(F.text(F.plan(), day: 3), [
             "10:00 까지 교토 숙소 체크아웃",
-            "오사카 숙소까지 차로 약 1시간 6분, 구글지도 기준",
+            "오사카 숙소까지 차로 가면 약 1시간 6분, 구글지도 기준",
             "15:00 부터 오사카 숙소 체크인"
         ])
     }
@@ -185,7 +185,7 @@ final class ItineraryDayTests: XCTestCase {
     func testReturnDayWorksBackFromTheCarReturn() {
         XCTAssertEqual(F.text(F.plan(), day: 5), [
             "미정 오사카 숙소 체크아웃",
-            "09:16 늦어도 간사이공항까지 차로 약 44분, 구글지도 기준",
+            "09:16 늦어도 간사이공항까지 차로 가면 약 44분, 구글지도 기준",
             "10:00 렌터카 반납",
             "11:55 간사이 출발 KE998",
             "14:00 인천 도착"
@@ -208,7 +208,7 @@ final class ItineraryOpenTimeTests: XCTestCase {
         let plan = F.plan(F.trip([F.outbound, back, F.car, F.kyoto, F.osaka]))
         XCTAssertEqual(F.text(plan, day: 5), [
             "미정 오사카 숙소 체크아웃",
-            "09:16 늦어도 간사이공항까지 차로 약 44분, 구글지도 기준",
+            "09:16 늦어도 간사이공항까지 차로 가면 약 44분, 구글지도 기준",
             "10:00 렌터카 반납",
             "미정 간사이 출발 KE998",
             "14:00 인천 도착"
@@ -226,7 +226,7 @@ final class ItineraryOpenTimeTests: XCTestCase {
             "15:10 인천 출발 KE999",
             "미정 간사이 도착, 입국",
             "18:00 렌터카 인수",
-            "교토 숙소까지 차로 약 1시간 36분, 구글지도 기준",
+            "교토 숙소까지 차로 가면 약 1시간 36분, 구글지도 기준",
             "19:36 빨라야 교토 숙소 도착"
         ])
         XCTAssertEqual(line(plan, day: 1, "인천 출발")?.detail, "간사이 도착 시각 미정")
@@ -251,7 +251,7 @@ final class ItineraryOpenTimeTests: XCTestCase {
             "15:10 인천 출발 KE999",
             "미정 간사이 도착, 입국",
             "미정 렌터카 인수",
-            "교토 숙소까지 차로 약 1시간 36분, 구글지도 기준",
+            "교토 숙소까지 차로 가면 약 1시간 36분, 구글지도 기준",
             "교토 숙소 체크인"
         ])
     }
@@ -283,6 +283,17 @@ final class ItineraryOpenTimeTests: XCTestCase {
         let trip = F.trip()
         let answers = F.routes(in: trip).mapValues { _ in TripRouteAnswer.notFound }
         XCTAssertEqual(line(F.plan(trip, routes: answers), day: 1, "까지 이동")?.detail, "지도에서 길을 찾지 못했어요")
+    }
+
+    // 266 — 망이 끊겨 못 물은 구간은 「연결되면 다시」(「계산 중」에 멈춰 있지 않게) · 다음에 다시 묻는다
+    func testRouteLine_offlineSaysRecalculate() {
+        let trip = F.trip()
+        let answers = F.routes(in: trip).mapValues { _ in TripRouteAnswer.failed }
+        let plan = F.plan(trip, routes: answers)
+        let row = line(plan, day: 1, "교토 숙소까지")
+        XCTAssertEqual(row?.title, "교토 숙소까지")
+        XCTAssertEqual(row?.detail, "연결되면 이동 시간을 다시 계산해요")
+        XCTAssertEqual(plan.routeQuestions.count, 3, "다음에 다시 묻는다")
     }
 
     func testArrivingAfterTheCheckInDeadlineIsMarkedOnTheStay() {
@@ -354,6 +365,10 @@ final class ItineraryOpenTimeTests: XCTestCase {
         let plan = F.plan()
         XCTAssertEqual(line(plan, day: 1, "인천 출발")?.airportCode, "ICN")
         XCTAssertEqual(line(plan, day: 5, "인천 도착")?.airportCode, "ICN")
+        // 떠날 때는 탑승구 쪽 · 내린 뒤에는 입국장 쪽 수유실 — 그 편의 항공사가 터미널을 정한다(5)
+        XCTAssertEqual(line(plan, day: 1, "인천 출발")?.airport?.arriving, false)
+        XCTAssertEqual(line(plan, day: 5, "인천 도착")?.airport?.arriving, true)
+        XCTAssertEqual(line(plan, day: 5, "인천 도착")?.airport?.bookingId, F.inbound.id)
         XCTAssertEqual(line(plan, day: 1, "간사이 도착")?.rule, .solidsQuarantine)
     }
 
@@ -419,6 +434,7 @@ final class ItineraryOpenTimeTests: XCTestCase {
         XCTAssertEqual(plan.bookings.dayOne.map(\.title), ["인천공항 출발"])
         XCTAssertEqual(plan.bookings.dayOne.first?.details, ["가는 편 KE999, 5.11(화) 01:30 간사이 도착"])
         XCTAssertEqual(plan.bookings.otherDays.map(\.booking.id), ["f2"])
+        XCTAssertEqual(plan.bookings.dayOne.first?.airport, Itinerary.AirportStop(code: "ICN", arriving: false, bookingId: out.id), "밤 비행 — 떠나는 공항 수유실")
     }
 
     // 지도 답이 없어도 이미 늦은 것은 말한다.
@@ -511,7 +527,7 @@ final class ItineraryBabyTests: XCTestCase {
             "17:00 간사이 도착, 입국",
             "17:40 이유식",
             "18:00 렌터카 인수",
-            "교토 숙소까지 차로 약 1시간 36분, 구글지도 기준",
+            "교토 숙소까지 차로 가면 약 1시간 36분, 구글지도 기준",
             "19:20 수유",
             "19:36 빨라야 교토 숙소 도착",
             "20:10 밤잠"
@@ -531,8 +547,8 @@ final class ItineraryBabyTests: XCTestCase {
         let plan = F.plan(rhythm: rhythm)
         XCTAssertEqual(line(plan, day: 1, clock: "14:10")?.detail, "7일 중 6일, 탑승 시간과 겹쳐요")
         XCTAssertEqual(line(plan, day: 1, clock: "15:30")?.detail, "비행 중이에요")
-        XCTAssertEqual(line(plan, day: 1, clock: "19:20")?.detail, "운전 중이에요", "앱이 찾은 운전도 구간에 든다")
-        XCTAssertEqual(line(plan, day: 5, clock: "09:40")?.detail, "최근 7일 동안 매일, 운전 시간과 겹쳐요", "반납 앞 운전도 구간에 든다")
+        XCTAssertEqual(line(plan, day: 1, clock: "19:20")?.detail, "이동 중이에요", "앱이 찾은 이동도 구간에 든다")
+        XCTAssertEqual(line(plan, day: 5, clock: "09:40")?.detail, "최근 7일 동안 매일, 이동 시간과 겹쳐요", "반납 앞 이동도 구간에 든다")
     }
 
     func testFeedingAtTheAirportLinksItsNursingRoom() {
@@ -540,6 +556,9 @@ final class ItineraryBabyTests: XCTestCase {
         XCTAssertEqual(line(plan, day: 1, clock: "17:40")?.detail, "7일 모두 이 시간쯤, 간사이공항에 있을 때예요")
         XCTAssertEqual(line(plan, day: 1, clock: "17:40")?.airportCode, "KIX")
         XCTAssertEqual(line(plan, day: 5, clock: "10:50")?.airportCode, "KIX")
+        XCTAssertEqual(line(plan, day: 1, clock: "17:40")?.airport?.arriving, true, "내린 뒤 — 입국장 쪽")
+        XCTAssertEqual(line(plan, day: 5, clock: "10:50")?.airport?.arriving, false, "떠나기 전 — 탑승구 쪽")
+        XCTAssertEqual(line(plan, day: 5, clock: "10:50")?.airport?.bookingId, F.inbound.id)
         XCTAssertNil(line(plan, day: 2, clock: "17:40")?.airportCode)
     }
 
@@ -550,7 +569,7 @@ final class ItineraryBabyTests: XCTestCase {
     func testArrivingCloseToBedtimeWarnsOnTheStay() {
         let stay = line(F.plan(rhythm: rhythm), day: 1, clock: "19:36")
         XCTAssertEqual(stay?.caution?.title, "밤잠 시간과 맞닿아요")
-        XCTAssertEqual(stay?.caution?.body, "카시트에서 잔 기록이 2번 있어요. 차에서 잠들면 숙소에서 바로 눕힐 수 있게 아기침대 요청을 먼저 확인하세요.")
+        XCTAssertEqual(stay?.caution?.body, "카시트에서 잔 기록이 2번 있어요. 이동 중에 잠들면 숙소에서 바로 눕힐 수 있게 아기침대 요청을 먼저 확인하세요.")
         XCTAssertEqual(stay?.caution?.timing, "빨라야 19:36에 닿고, 밤잠은 20:10이에요.")
     }
 
@@ -565,7 +584,7 @@ final class ItineraryBabyTests: XCTestCase {
             "06:50 수유",
             "08:10 이유식",
             "미정 오사카 숙소 체크아웃",
-            "09:16 늦어도 간사이공항까지 차로 약 44분, 구글지도 기준",
+            "09:16 늦어도 간사이공항까지 차로 가면 약 44분, 구글지도 기준",
             "09:40 낮잠 약 70분"
         ])
     }
@@ -586,7 +605,7 @@ final class ItineraryBabyTests: XCTestCase {
     func testLanesNameEachKindOfLine() {
         let lines = F.plan(rhythm: rhythm).days[0].lines
         XCTAssertEqual(lines.first { $0.title == "인천 출발 KE999" }?.lane, .travel)
-        XCTAssertEqual(lines.first { $0.title == "교토 숙소까지 차로 약 1시간 36분, 구글지도 기준" }?.lane, .route)
+        XCTAssertEqual(lines.first { $0.title == "교토 숙소까지 차로 가면 약 1시간 36분, 구글지도 기준" }?.lane, .route)
     }
 }
 
@@ -621,7 +640,7 @@ final class ItineraryScreensTests: XCTestCase {
     func testHomeFoldsTheFlightIntoOneLine() {
         let plan = F.plan(rhythm: rhythm)
         XCTAssertEqual(home(plan, day: 1), ["15:10 KE999 인천 → 간사이", "18:00 렌터카 인수", "19:36 빨라야 교토 숙소 도착"])
-        XCTAssertEqual(plan.days[0].homeLines.map(\.detail), ["가는 편 · 17:00 도착", "간사이공항", "차로 약 1시간 36분 · 구글지도 기준"])
+        XCTAssertEqual(plan.days[0].homeLines.map(\.detail), ["가는 편 · 17:00 도착", "간사이공항", "차로 가면 약 1시간 36분 · 구글지도 기준"])
     }
 
     func testHomeChipsUseTheSameJudgementAsTheSchedule() {
@@ -645,6 +664,9 @@ final class ItineraryScreensTests: XCTestCase {
         let plan = F.plan(F.trip([out, F.inbound, F.car, F.kyoto, F.osaka]))
         XCTAssertEqual(plan.bookings.dayOne.map(\.title), ["간사이공항 도착", "렌터카 인수", "교토 숙소 도착"])
         XCTAssertEqual(plan.bookings.dayOne.first?.clock, "미정")
+        // 예약 칸 「간사이공항 도착」 아래 「입국장 1층 수유실 보기」(시안 TB-Entry-Capture)
+        XCTAssertEqual(plan.bookings.dayOne.first?.airport, Itinerary.AirportStop(code: "KIX", arriving: true, bookingId: out.id))
+        XCTAssertNil(plan.bookings.dayOne.dropFirst().first?.airport)
     }
 
     func testGoingDayReadsLikeTheSchedule() {
@@ -655,7 +677,7 @@ final class ItineraryScreensTests: XCTestCase {
         XCTAssertEqual(stops[0].details, ["가는 편 KE999, 인천 15:10 출발"])
         XCTAssertEqual(stops[1].details, ["시험 렌터카, 간사이공항"])
         XCTAssertEqual(stops[2].details, ["체크인 15:00~22:00"])
-        XCTAssertEqual(stops[1].legAfter?.title, "교토 숙소까지 차로 약 1시간 36분, 구글지도 기준")
+        XCTAssertEqual(stops[1].legAfter?.title, "교토 숙소까지 차로 가면 약 1시간 36분, 구글지도 기준")
         XCTAssertEqual(stops[1].caution?.timing, "빨라야 19:36에 닿고, 밤잠은 20:10이에요.")
         XCTAssertEqual(plan.bookings.sourceLabel, "구글지도 기준")
     }
@@ -752,6 +774,12 @@ final class ItineraryViewModelTests: XCTestCase {
         let vm = model(routes: routes)
         await vm.loadRoutes()
         XCTAssertEqual(vm.itinerary.routeQuestions.count, 3)
+        XCTAssertTrue(vm.itinerary.days[0].lines.contains { $0.detail == "연결되면 이동 시간을 다시 계산해요" })
+        // 망이 돌아오면 다시 묻고 답을 넣는다
+        routes.outcome = { _, _ in RouteEstimate(minutes: 96, fromName: nil, toName: nil, source: .google) }
+        await vm.loadRoutes()
+        XCTAssertEqual(routes.count, 6)
+        XCTAssertEqual(vm.itinerary.routeQuestions, [])
     }
 
     func testSavedBookingMovesTheItineraryAtOnce() async {
@@ -760,5 +788,186 @@ final class ItineraryViewModelTests: XCTestCase {
         back.depart = F.on(14)
         await vm.upsertBooking(back)
         XCTAssertTrue(F.text(vm.itinerary, day: 5).contains("미정 간사이 출발 KE998"))
+    }
+}
+
+/// 넣은 일정 — 관광 · 식당(8 가 · 시안 TB-Plan-Ga). 이동과 같은 일정표에 사람이 넣은 시각대로 선다.
+@MainActor
+final class ItineraryPlanTests: XCTestCase {
+    private typealias F = ItineraryFixture
+
+    private let shrine = TripPlan(id: "p1", kind: .sightseeing, name: "시험 신사", address: "교토 시험 주소 1",
+                                  day: "2027-05-11", time: ItineraryFixture.at(11, 10, 30).time)
+    private let lunch = TripPlan(id: "p2", kind: .restaurant, name: "시험 식당", address: "교토 시험 주소 2",
+                                 day: "2027-05-11", time: ItineraryFixture.at(11, 10, 40).time)
+
+    private final class MemoryPreferences: TripReminderPreferencesStoring {
+        var options: TripReminderOptions = .all
+    }
+
+    private func found(_ minutes: Int) -> TripRouteAnswer {
+        .found(RouteEstimate(minutes: minutes, fromName: nil, toName: nil, source: .google))
+    }
+
+    private func key(_ from: String, _ to: String, _ trip: Trip) -> TripRouteKey {
+        TripRouteKey(from: TripRoutePlace.query(for: from, trip: trip) ?? from, to: TripRoutePlace.query(for: to, trip: trip) ?? to)
+    }
+
+    func testItinerary_planLineAtTime() {
+        var trip = F.trip()
+        trip.plans = [lunch, shrine]
+        var routes = F.routes(in: trip)
+        routes[key("시험 신사", "시험 식당", trip)] = found(20)
+        let it = F.plan(trip, routes: routes)
+        XCTAssertEqual(F.text(it, day: 2), [
+            "10:30 시험 신사",
+            "시험 식당까지 차로 가면 약 20분, 구글지도 기준",
+            "10:40 시험 식당"
+        ])
+        let lines = it.days[1].lines
+        XCTAssertEqual(lines[0].detail, "관광")
+        XCTAssertEqual(lines[0].target, .plan("p1"))
+        XCTAssertFalse(lines[0].needsTime)
+        XCTAssertEqual(lines[2].detail, "식당")
+        XCTAssertEqual(lines[1].route, TripRouteKey(from: "교토 시험 주소 1", to: "교토 시험 주소 2"), "찾아 고른 곳은 주소로 묻는다")
+        // 머무는 시간은 몰라도 「빨라야」는 맞는 말이다 — 관광 시각에 바로 떠나도 10:50 이다.
+        XCTAssertEqual(lines[2].alert, "이동하면 빨라야 10:50에 닿아요")
+        XCTAssertEqual(it.days[1].homeLines.map(\.title), ["시험 신사", "시험 식당"])
+    }
+
+    // 저녁을 먹고 숙소로 — 도착은 「빨라야」로 말하되, 언제 차에 타는지 몰라 아기 줄에 「이동 중」을 긋지 않는다.
+    func testItinerary_planBeforeStayGivesEarliestArrival() {
+        var trip = F.trip()
+        trip.plans = [TripPlan(id: "p3", kind: .restaurant, name: "공항 시험 식당", address: "오사카 시험 주소 3",
+                               day: "2027-05-10", time: F.at(10, 18, 30).time)]
+        var routes = F.routes(in: trip)
+        routes[key("간사이공항", "공항 시험 식당", trip)] = found(20)
+        routes[key("공항 시험 식당", "교토 숙소", trip)] = found(96)
+        XCTAssertEqual(F.text(F.plan(trip, routes: routes), day: 1), [
+            "15:10 인천 출발 KE999",
+            "17:00 간사이 도착, 입국",
+            "18:00 렌터카 인수",
+            "공항 시험 식당까지 차로 가면 약 20분, 구글지도 기준",
+            "18:30 공항 시험 식당",
+            "교토 숙소까지 차로 가면 약 1시간 36분, 구글지도 기준",
+            "20:06 빨라야 교토 숙소 도착"
+        ])
+        // 앱이 찾은 이동만 있던 날에는 19:20 수유가 「이동 중이에요」였다(ItineraryBabyTests).
+        let rhythm = BabyRhythm(naps: [BabyRhythm.Block(startMinute: 9 * 60 + 40, minutes: 70, share: 1),
+                                       BabyRhythm.Block(startMinute: 14 * 60 + 10, minutes: 80, share: 6 / 7)],
+                                bedtimeMinute: 20 * 60 + 10, wakeMinute: 6 * 60 + 50, dayFeedIntervalMin: 230,
+                                solids: [], carSeatNaps: 2, daysWithRecords: 7, meat: .absent, hasSolids: false)
+        let withBaby = F.plan(trip, rhythm: rhythm, routes: routes)
+        let feed = withBaby.days[0].lines.first { $0.clock == "19:20" }
+        XCTAssertNotNil(feed)
+        XCTAssertNotEqual(feed?.detail, "이동 중이에요")
+    }
+
+    func testItinerary_planWithoutTimeIsOpen() {
+        var trip = F.trip()
+        var open = shrine
+        open.time = nil
+        trip.plans = [open]
+        let it = F.plan(trip)
+        XCTAssertEqual(F.text(it, day: 2), ["미정 시험 신사"])
+        XCTAssertTrue(it.days[1].lines[0].isOpen)
+        XCTAssertTrue(it.days[1].lines[0].needsTime)
+        XCTAssertEqual(it.days[1].lines[0].target, .plan("p1"))
+        // 첫날에 넣으면 렌터카 인수 뒤, 숙소 앞에 선다.
+        open.day = "2027-05-10"
+        trip.plans = [open]
+        let first = F.text(F.plan(trip), day: 1)
+        let at = first.firstIndex(of: "미정 시험 신사")
+        XCTAssertNotNil(at)
+        XCTAssertLessThan(first.firstIndex(of: "18:00 렌터카 인수") ?? 99, at ?? -1)
+        XCTAssertLessThan(at ?? 99, first.firstIndex { $0.contains("교토 숙소 체크인") || $0.contains("교토 숙소 도착") } ?? -1)
+    }
+
+    // 🩸 2026-12-22 새 눈 검토 — 마지막 날 시각 없는 일정이 귀국 편 뒤(인천 도착 뒤)에 섰다
+    func testItinerary_openPlanOnLastDayStaysBeforeTheFlightHome() {
+        var open = shrine
+        open.time = nil
+        open.day = "2027-05-14"
+        var trip = F.trip()
+        trip.plans = [open]
+        // 마지막 날: 미정 오사카 숙소 체크아웃 · 10:00 렌터카 반납 · 11:55 간사이 출발
+        let last = F.text(F.plan(trip), day: 5)
+        let at = last.firstIndex(of: "미정 시험 신사") ?? -1
+        XCTAssertLessThan(last.firstIndex { $0.contains("체크아웃") } ?? 99, at, "체크아웃 뒤")
+        XCTAssertLessThan(at, last.firstIndex { $0.contains("렌터카 반납") } ?? -1, "차를 돌려주기 전")
+        // 차를 먼저 돌려주고 체크아웃하는 날 — 체크아웃 뒤, 귀국 편 앞
+        var osaka = F.osaka
+        osaka.checkOut = F.at(14, 10, 30)
+        var car = F.car
+        car.carReturn = F.at(14, 9, 30)
+        var early = F.trip([F.outbound, F.inbound, car, F.kyoto, osaka])
+        early.plans = [open]
+        let lines = F.text(F.plan(early), day: 5)
+        let plan = lines.firstIndex(of: "미정 시험 신사") ?? -1
+        XCTAssertLessThan(lines.firstIndex { $0.contains("체크아웃") } ?? 99, plan, "\(lines)")
+        XCTAssertLessThan(plan, lines.firstIndex { $0.contains("간사이 출발") } ?? -1, "\(lines)")
+    }
+
+    func testPlan_unknownKindNotDrawn() throws {
+        let json = #"{"id":"t1","babyId":"b1","countryCode":"JP","city":"오사카","startDay":"2027-05-10","endDay":"2027-05-14","createdAt":0,"updatedAt":0,"plans":{"p1":{"id":"p1","kind":"museum","name":"새 종류","day":"2027-05-11"},"p2":{"id":"p2","kind":"restaurant","name":"시험 식당","day":"2027-05-11"}}}"#
+        let trip = try JSONDecoder().decode(Trip.self, from: Data(json.utf8))
+        XCTAssertEqual(Set(trip.plans.map(\.kind)), [.restaurant, .unknown])
+        XCTAssertEqual(F.text(F.plan(trip), day: 2), ["미정 시험 식당"])
+        let unknown = try XCTUnwrap(trip.plans.first { $0.kind == .unknown })
+        XCTAssertThrowsError(try JSONEncoder().encode(unknown), "모르는 종류는 저장하지 않는다")
+        let legacy = #"{"id":"t1","babyId":"b1","countryCode":"JP","city":"오사카","startDay":"2027-05-10","endDay":"2027-05-14","createdAt":0,"updatedAt":0}"#
+        XCTAssertEqual(try JSONDecoder().decode(Trip.self, from: Data(legacy.utf8)).plans, [])
+    }
+
+    func testPlan_roundTrip() async throws {
+        let store = MockTripFirestore()
+        let start = TravelFixtures.osakaTrip()
+        try await store.createTrip(start, userId: "o")
+        let vm = TripDetailViewModel(trip: start, ownerUserId: "o", currentUserId: "p", babyBirthDate: TravelTestClock.at(2026, 8, 30),
+                                     provider: store, childData: MockTripChildData(), reminders: MockTripReminderScheduler(),
+                                     reminderPreferences: MemoryPreferences(), now: { TravelTestClock.at(2027, 5, 1, 9, 0) },
+                                     calendar: TravelTestClock.cal)
+        var draft = shrine
+        draft.name = "  시험 신사 "
+        await vm.upsertPlan(draft)
+        XCTAssertEqual(vm.trip.plans.map(\.name), ["시험 신사"], "앞뒤 빈칸은 뗀다")
+        var saved = try await store.fetchTrips(userId: "o", babyId: "b1").first
+        XCTAssertEqual(saved?.plans.map(\.id), ["p1"])
+        var later = shrine
+        later.kind = .restaurant
+        await vm.upsertPlan(later)
+        saved = try await store.fetchTrips(userId: "o", babyId: "b1").first
+        XCTAssertEqual(saved?.plans.map(\.kind), [.restaurant], "같은 id 는 고친다")
+        await vm.removePlan(id: "p1")
+        saved = try await store.fetchTrips(userId: "o", babyId: "b1").first
+        XCTAssertEqual(saved?.plans, [])
+        XCTAssertEqual(vm.trip.plans, [])
+    }
+
+    func testPlanForm_problemAndDraft() {
+        let cal = TravelTestClock.cal
+        let day = TravelTestClock.at(2027, 5, 11)
+        let draft = TripPlanForm.newPlan(.sightseeing, day: day, calendar: cal)
+        XCTAssertEqual(draft.day, "2027-05-11")
+        XCTAssertNil(draft.time)
+        XCTAssertEqual(TripPlanForm.problem(draft), "장소를 넣어 주세요")
+        var picked = TripPlanForm.picking(PlaceSearchModel.Pick(name: "시험 신사", address: "교토 시험 주소 1"), into: draft)
+        XCTAssertNil(TripPlanForm.problem(picked))
+        XCTAssertEqual(picked.address, "교토 시험 주소 1")
+        picked = TripPlanForm.typing("교토 숙소", into: picked)
+        XCTAssertNil(picked.address, "다른 이름이 되면 찾은 주소를 비운다")
+        XCTAssertEqual(TripPlanForm.places(in: ItineraryFixture.trip(), with: picked, calendar: cal), ["교토 숙소", "오사카 숙소"], "숙소와 넣은 일정의 장소만")
+        // 닫기 전에 물을까 — 새 일정은 종류만 바꾼 것은 넣은 것이 아니다.
+        var restaurant = draft
+        restaurant.kind = .restaurant
+        XCTAssertFalse(TripPlanForm.changed(draft, restaurant, countsKind: false))
+        XCTAssertTrue(TripPlanForm.changed(draft, restaurant, countsKind: true))
+        XCTAssertTrue(TripPlanForm.changed(draft, picked, countsKind: false))
+        // 예약 칸 「일정」 줄 · 지우기 전에 보이는 글
+        XCTAssertEqual(TripPlanForm.line(shrine, calendar: cal), "5.11(화) 10:30, 관광")
+        var open = lunch
+        open.time = nil
+        XCTAssertEqual(TripPlanForm.line(open, calendar: cal), "5.11(화), 식당")
+        XCTAssertEqual(TripDeleteText.plan(shrine, calendar: cal), "시험 신사, 5.11(화)\n되돌릴 수 없어요.")
     }
 }

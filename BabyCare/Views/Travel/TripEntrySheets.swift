@@ -5,10 +5,20 @@ import SwiftUI
 struct TripEntryState {
     /// 항공편 · 숙소 · 렌터카 추가·수정.
     var booking: TripBooking?
-    /// 일정(이동) 추가·수정.
+    /// 일정(이동) 수정 · 예전 판의 이동 추가.
     var move: TripMove?
+    /// 「일정 추가」 — 종류(이동 · 관광 · 식당)를 고르는 창(8 가).
+    var schedule: TripScheduleRequest?
+    /// 관광 · 식당 수정.
+    var plan: TripPlan?
     /// Babycare AI로 추가 — 고른 예약 확인 이미지.
     var capture: TripCaptureRequest?
+}
+
+struct TripScheduleRequest: Identifiable {
+    let id = UUID()
+    /// 넣을 날(그날 0시).
+    let day: Date
 }
 
 struct TripCaptureRequest: Identifiable {
@@ -54,6 +64,14 @@ private struct TripEntrySheetsModifier: ViewModifier {
                     TripBookingEditSheet(booking: booking, vm: vm) { saved in
                         Task { await vm.upsertBooking(saved) }
                     }
+                }
+            }
+            .sheet(item: $state.schedule) { request in
+                TripScheduleAddSheet(day: request.day, vm: vm)
+            }
+            .sheet(item: $state.plan) { plan in
+                TripPlanEditSheet(plan: plan, vm: vm) { saved in
+                    Task { await vm.upsertPlan(saved) }
                 }
             }
             .sheet(item: $state.move) { move in

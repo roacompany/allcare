@@ -95,6 +95,14 @@ final class TripModelTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Trip.self, from: Data(legacy.utf8)).bookings.map(\.id), ["h1"])
     }
 
+    // 🩸 2026-12-22 새 눈 검토 — 넣은 일정 · 할 일 하나가 깨지면 여행 문서가 통째로 안 읽혔다(decodeDocuments 는 실패한 문서를 버린다)
+    func testOneBrokenPlanOrTaskKeepsTheTrip() throws {
+        let json = #"{"id":"t1","babyId":"b1","countryCode":"JP","city":"오사카","startDay":"2027-05-10","endDay":"2027-05-14","createdAt":0,"updatedAt":0,"plans":{"p1":{"id":"p1","kind":"sightseeing","name":"시험 신사","day":"2027-05-11"},"p2":{"id":"p2"}},"customTasks":{"c1":{"id":"c1","title":"시험 할 일","createdAt":0},"c2":{"id":"c2"}}}"#
+        let trip = try JSONDecoder().decode(Trip.self, from: Data(json.utf8))
+        XCTAssertEqual(trip.plans.map(\.id), ["p1"])
+        XCTAssertEqual(trip.customTasks.map(\.id), ["c1"])
+    }
+
     // 옛 앱이 새 종류를 만나도 여행 문서가 통째로 버려지지 않는다
     func testUnknownKindDecodesAsUnknown() throws {
         let booking = try JSONDecoder().decode(TripBooking.self, from: Data(#"{"id":"b1","kind":"cruise"}"#.utf8))
@@ -195,6 +203,49 @@ final class TripTaskEngineTests: XCTestCase {
         XCTAssertFalse(ids.contains("infant_meal"))
     }
 
+    // 257 — 대한항공이 아닌 국제선 · 24개월 미만 → 「항공사에 … 묻기」(마감 없음 · 그 편 출발 7일 전쯤 · 시안 TB-Todo-Airline)
+    func testTasks_nonKEIntlFlightAsksAirline() throws {
+        let trip = TravelFixtures.osakaTrip(bookings: [TravelFixtures.outbound(), TravelFixtures.inbound(airline: "OZ")])
+        let ask = try XCTUnwrap(tasks(trip).first { $0.key == .airlineInfant })
+        XCTAssertEqual(ask.id, "airline_infant")
+        XCTAssertEqual(ask.title, "항공사에 배시넷과 유아식 신청 기한 묻기")
+        XCTAssertEqual(ask.detail, "오는 편 OZ724, 대한항공이 아니라 기한을 몰라요")
+        XCTAssertEqual(ask.deadlines, [])
+        XCTAssertEqual(ask.recommendedOn, at(2027, 5, 7), "그 편 출발(5.14) 7일 전")
+        XCTAssertTrue(ask.showsRecommended)
+        XCTAssertEqual(ask.anchor?.subject, "오는 편")
+        XCTAssertNotNil(tasks(trip).first { $0.key == .bassinet }, "대한항공 가는 편은 그대로")
+
+        let both = TravelFixtures.osakaTrip(bookings: [TravelFixtures.outbound(airline: "OZ"), TravelFixtures.inbound(airline: "OZ")])
+        XCTAssertEqual(tasks(both).first { $0.key == .airlineInfant }?.detail,
+                       "가는 편 OZ725, 오는 편 OZ724, 대한항공이 아니라 기한을 몰라요")
+        let older = TripChildContext(birthDate: at(2025, 3, 1), heightCm: nil, weightKg: nil, meat: .absent, hasSolids: false)
+        XCTAssertNil(tasks(trip, child: older).first { $0.key == .airlineInfant }, "26개월 — 유아 운임이 아니다")
+        XCTAssertEqual(TripRuleCatalog.card(.airlineInfant).sources, [], "출처 없는 챙기면 좋은 일")
+    }
+
+    // 257 — 국내선(두 공항 모두 한국)은 배시넷 · 유아식 · 항공사 묻기를 만들지 않는다(규칙 글이 국제선)
+    func testTasks_domesticKENoBassinet() {
+        let domestic = TripBooking(id: "f9", kind: .flight, airline: "KE", flightNumber: "KE1201", fromAirport: "GMP", toAirport: "CJU",
+                                   depart: .at(at(2027, 5, 10, 9, 0)), arrive: .at(at(2027, 5, 10, 10, 10)))
+        var other = domestic
+        other.airline = "OZ"
+        let keys = Set(tasks(TravelFixtures.osakaTrip(bookings: [domestic, other])).map(\.key))
+        XCTAssertFalse(keys.contains(.bassinet))
+        XCTAssertFalse(keys.contains(.infantMeal))
+        XCTAssertFalse(keys.contains(.airlineInfant))
+    }
+
+    // 🩸 2026-12-22 새 눈 검토 — 일본 안 국내선(하네다 → 오키나와)을 국제선으로 셌다
+    func testTasks_domesticJapanIsDomestic() {
+        let hop = TripBooking(id: "f9", kind: .flight, airline: "JL", flightNumber: "JL901", fromAirport: "HND", toAirport: "OKA",
+                              depart: .at(at(2027, 5, 12, 9, 0)), arrive: .at(at(2027, 5, 12, 11, 30)))
+        let keys = Set(tasks(TravelFixtures.osakaTrip(bookings: [hop])).map(\.key))
+        XCTAssertFalse(keys.contains(.airlineInfant))
+        XCTAssertFalse(keys.contains(.bassinet))
+        XCTAssertFalse(keys.contains(.infantMeal))
+    }
+
     // 🩸 오는 편 마감이 00:00 기준으로 계산됐다(빌드 113) — 출발 시각이 없으면 마감을 지어내지 않고 「아직 못 낸 마감」으로 말한다.
     func testFlightWithoutDepartureTimeHasNoInventedDeadline() {
         let trip = TravelFixtures.osakaTrip(bookings: [TravelFixtures.outbound(departAt: nil), TravelFixtures.inbound()])
@@ -265,12 +316,185 @@ final class TripTaskEngineTests: XCTestCase {
         XCTAssertNil(tasks(child: older).first { $0.id == "infant_meal" })
     }
 
-    func testFacilityLookup() {
-        XCTAssertEqual(AirportFacilityCatalog.facility(airport: "ICN", airline: "KE")?.terminal, "제2여객터미널")
-        XCTAssertEqual(AirportFacilityCatalog.facility(airport: "KIX", airline: "KE")?.terminal, "제1터미널")
-        XCTAssertNotNil(AirportFacilityCatalog.facility(airport: "KIX", airline: "KE")?.caution)
-        XCTAssertNil(AirportFacilityCatalog.facility(airport: "ICN", airline: "OZ"))
-        XCTAssertNil(AirportFacilityCatalog.facility(airport: "NRT", airline: "KE"))
+}
+
+// MARK: - 공항 수유실 15곳(5) — 터미널마다 · 공식 출처 · 확인일 · 15곳 밖은 「이 공항은 아직 정보가 없어요」
+
+final class AirportFacilityTests: XCTestCase {
+    private func titles(_ code: String, _ other: String?, _ airline: String?) -> [String] {
+        AirportFacilityCatalog.terminals(airport: code, other: other, airline: airline).map(\.title)
+    }
+
+    func testFacility_everySelectableAirportHasOne() {
+        for code in TripFlightEntry.manualAirports {
+            XCTAssertFalse(AirportFacilityCatalog.terminals(airport: code, other: nil, airline: nil).isEmpty, "\(code) — 고를 수 있는 공항은 터미널이 나온다")
+        }
+        let every = AirportFacilityCatalog.everyTerminal
+        XCTAssertEqual(Set(every.map(\.airportCode)), Set(TripFlightEntry.manualAirports))
+        XCTAssertEqual(every.count, 30, "터미널 30곳(조사 2026-12-21)")
+        let filled = every.compactMap(\.facility)
+        XCTAssertEqual(filled.count, 23, "22곳은 12.21 공식 안내 · 간사이 제1터미널은 11.4 자료")
+        XCTAssertEqual(filled.filter { $0.source.checkedOn == "2026.12.21" }.flatMap(\.rooms).count, 106, "12.21 에 옮긴 수유실 106줄")
+        for f in filled {
+            XCTAssertFalse(f.rooms.isEmpty, f.terminal)
+            XCTAssertEqual(f.source.url.scheme, "https", f.terminal)
+            XCTAssertNil(f.source.note, "\(f.airportCode) \(f.terminal) — 고객에게 보이지 않는 메모 없음")
+        }
+        XCTAssertEqual(filled.filter { $0.source.checkedOn != "2026.12.21" }.map(\.airportCode), ["KIX"])
+    }
+
+    func testFacility_terminalByAirline() {
+        XCTAssertEqual(titles("ICN", "KIX", "KE"), ["인천공항 제2여객터미널"])
+        XCTAssertEqual(titles("ICN", "KIX", "OZ"), ["인천공항 제2여객터미널"], "아시아나는 2026.1.14 제2여객터미널로 옮겼다")
+        XCTAssertEqual(titles("ICN", "NRT", "7c"), ["인천공항 제1여객터미널"])
+        XCTAssertEqual(titles("ICN", "HND", "JL"), ["인천공항 제1여객터미널", "인천공항 제2여객터미널"], "항공사를 모르면 그 공항 터미널을 모두")
+        XCTAssertEqual(titles("HND", "ICN", "KE"), ["하네다공항 제3터미널"])
+        XCTAssertEqual(titles("HND", "GMP", "NH"), ["하네다공항 제2터미널", "하네다공항 제3터미널"], "전일본공수 국제선은 제2 · 제3터미널을 다 쓴다")
+        XCTAssertEqual(titles("HND", "OKA", "JL"), ["하네다공항 제1터미널"], "두 공항이 같은 나라 = 국내선")
+        XCTAssertEqual(titles("NRT", "ICN", "KE"), ["나리타공항 제1터미널"])
+        XCTAssertEqual(titles("GMP", "HND", "KE"), ["김포공항 국제선"])
+        XCTAssertEqual(titles("GMP", "CJU", "KE"), ["김포공항 국내선"])
+        XCTAssertEqual(titles("FUK", "ICN", nil), ["후쿠오카공항 국제선"])
+        XCTAssertEqual(titles("TAE", "NRT", "TW"), ["대구공항 여객청사"])
+        XCTAssertEqual(titles("KIX", "ICN", "KE"), ["간사이공항 제1터미널"])
+        let kix = AirportFacilityCatalog.terminals(airport: "KIX", other: "ICN", airline: "7C")
+        XCTAssertEqual(kix.map(\.title), ["간사이공항 제1터미널", "간사이공항 제2터미널"])
+        XCTAssertNil(kix.last?.facility, "확인하지 못한 터미널은 비워 둔다")
+        // 고리 글 — 떠날 때는 탑승구 쪽, 내린 뒤에는 입국장 · 도착 로비 쪽(시안 TB-Day-Move)
+        let icn = AirportFacilityCatalog.terminals(airport: "ICN", other: "KIX", airline: "KE")
+        XCTAssertEqual(AirportFacilityCatalog.linkText(icn, arriving: false), "탑승구 근처 수유실 보기")
+        XCTAssertEqual(AirportFacilityCatalog.linkText(icn, arriving: true), "입국장 1층 수유실 보기")
+        XCTAssertEqual(AirportFacilityCatalog.linkText(AirportFacilityCatalog.terminals(airport: "KIX", other: "ICN", airline: "KE"), arriving: true),
+                       "입국장 1층 수유실 보기")
+        XCTAssertEqual(AirportFacilityCatalog.linkText(AirportFacilityCatalog.terminals(airport: "GMP", other: "CJU", airline: "KE"), arriving: true),
+                       "도착 로비 1층 수유실 보기")
+        XCTAssertEqual(AirportFacilityCatalog.linkText(AirportFacilityCatalog.terminals(airport: "GMP", other: "CJU", airline: "KE"), arriving: false),
+                       "탑승 대기 구역 3층 수유실 보기")
+        XCTAssertEqual(AirportFacilityCatalog.linkText(AirportFacilityCatalog.terminals(airport: "ICN", other: "HND", airline: "JL"), arriving: false),
+                       "인천공항 수유실 보기", "터미널이 여럿이면 공항 이름으로")
+    }
+
+    func testFacility_unknownAirportNone() {
+        XCTAssertEqual(AirportFacilityCatalog.terminals(airport: "TPE", other: "ICN", airline: "KE"), [])
+        let itami = AirportFacilityCatalog.terminals(airport: "ITM", other: "HND", airline: "JL")
+        XCTAssertEqual(itami.map(\.title), ["이타미공항 여객터미널"])
+        XCTAssertNil(itami.first?.facility)
+        XCTAssertNil(AirportFacilityCatalog.linkText(itami, arriving: true), "자료가 없으면 고리도 없다")
+        XCTAssertNil(AirportFacilityCatalog.linkText([], arriving: false))
+    }
+
+    @MainActor
+    func testFacility_viewModelPicksTheFlightsTerminal() {
+        let trip = TravelFixtures.osakaTrip(bookings: [TravelFixtures.outbound(airline: "7C"), TravelFixtures.inbound(airline: "KE")])
+        let vm = TripDetailViewModel(trip: trip, ownerUserId: "o", currentUserId: "o", babyBirthDate: TravelTestClock.at(2026, 8, 30),
+                                     provider: MockTripFirestore(), childData: MockTripChildData(), reminders: MockTripReminderScheduler(),
+                                     now: { TravelTestClock.at(2027, 5, 1) }, calendar: TravelTestClock.cal)
+        XCTAssertEqual(vm.nursing(for: Itinerary.AirportStop(code: "ICN", arriving: false, bookingId: "f1")).map(\.title), ["인천공항 제1여객터미널"])
+        XCTAssertEqual(vm.nursing(for: Itinerary.AirportStop(code: "ICN", arriving: true, bookingId: "f2")).map(\.title), ["인천공항 제2여객터미널"])
+        XCTAssertEqual(vm.airportGuides.map(\.code), ["ICN", "KIX"])
+        XCTAssertEqual(vm.airportGuides.map { $0.terminals.map(\.title) },
+                       [["인천공항 제1여객터미널", "인천공항 제2여객터미널"], ["간사이공항 제1터미널", "간사이공항 제2터미널"]],
+                       "같은 공항이라도 편마다 터미널이 다르면 터미널마다")
+        let icn = vm.airportGuides[0].terminals, kix = vm.airportGuides[1].terminals
+        XCTAssertEqual(vm.flights(at: icn[0]).map(\.id), ["f1"])
+        XCTAssertEqual(vm.flights(at: icn[1]).map(\.id), ["f2"])
+        XCTAssertEqual(vm.flights(at: kix[0]).map(\.id), ["f1", "f2"], "제주항공 편은 간사이 어느 터미널인지 몰라 둘 다")
+        XCTAssertEqual(vm.flights(at: kix[1]).map(\.id), ["f1"])
+        XCTAssertEqual(TripDetailViewModel(trip: TravelFixtures.osakaTrip(bookings: [TripBooking(id: "x", kind: .flight, airline: "CI", flightNumber: "CI160",
+                                                                                                 fromAirport: "TPE", toAirport: "KIX")]),
+                                           ownerUserId: "o", currentUserId: "o", babyBirthDate: TravelTestClock.at(2026, 8, 30),
+                                           provider: MockTripFirestore(), childData: MockTripChildData(), reminders: MockTripReminderScheduler(),
+                                           now: { TravelTestClock.at(2027, 5, 1) }, calendar: TravelTestClock.cal).airportGuides.map { $0.terminals.count },
+                       [0, 2], "15곳 밖은 빈 안내 — 「이 공항은 아직 정보가 없어요」")
+    }
+}
+
+/// 269 — 떠난 뒤 지난 할 일은 홈에서 빼고 준비의 「출발 전에 하지 못했어요」로(시안 TB-Todo-After · TB-Home-Trip).
+final class TripTaskPastTests: XCTestCase {
+    private let cal = TravelTestClock.cal
+    private func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0, _ mi: Int = 0) -> Date { TravelTestClock.at(y, m, d, h, mi) }
+    private let child = TripChildContext(birthDate: TravelTestClock.at(2026, 8, 30), heightCm: 70.5, weightKg: 8.4,
+                                         meat: .present, hasSolids: true)
+
+    private func task(_ tasks: [TripTask], _ key: TripRuleKey) throws -> TripTask {
+        try XCTUnwrap(tasks.first { $0.key == key })
+    }
+
+    // 출발 다음 날 — 가는 편 배시넷 마감은 지났어도 오는 편 마감이 남아 홈에 있고, 반입 계획 · 카시트는 지났다
+    func testTasks_afterDepartureLeaveHome() throws {
+        let now = at(2027, 5, 11, 9, 0)
+        let tasks = TripTaskEngine.tasks(trip: TravelFixtures.osakaTrip(), child: child, now: now, calendar: cal)
+        XCTAssertEqual(Set(tasks.filter { $0.isPast(now: now, calendar: cal) }.map(\.key)), [.solidsQuarantine, .carSeat])
+        XCTAssertEqual(try task(tasks, .solidsQuarantine).pastText(calendar: cal), "가는 편 5.10(월) 15:10 출발로 지났어요")
+        XCTAssertEqual(try task(tasks, .carSeat).pastText(calendar: cal), "렌터카 5.10(월) 18:00 인수로 지났어요")
+
+        let crib = try task(tasks, .hotelCrib)
+        XCTAssertFalse(crib.isPast(now: now, calendar: cal), "체크인(5.12 15:00) 전")
+        XCTAssertTrue(crib.isPast(now: at(2027, 5, 12, 16, 0), calendar: cal))
+        XCTAssertEqual(crib.pastText(calendar: cal), "오사카 숙소 5.12(수) 15:00 체크인으로 지났어요")
+
+        let bassinet = try task(tasks, .bassinet)
+        XCTAssertFalse(bassinet.isPast(now: now, calendar: cal), "오는 편 마감(5.12 11:55)이 남았다")
+        XCTAssertTrue(bassinet.isPast(now: at(2027, 5, 12, 12, 0), calendar: cal))
+        XCTAssertEqual(bassinet.pastText(calendar: cal), "마감은 모두 지났어요")
+
+        let home = TravelHomeSummary.build(tasks: TripTaskOrdering.ordered(tasks, states: []), states: [], today: now, calendar: cal)
+        XCTAssertFalse(home.homeRows.contains { $0.key == .solidsQuarantine || $0.key == .carSeat })
+        XCTAssertTrue(home.homeRows.contains { $0.key == .bassinet })
+        XCTAssertEqual(home.pastCount, 2)
+        XCTAssertEqual(home.openCount, tasks.count - 2, "남은 수 = 안 지난 일")
+    }
+
+    // 날짜만 아는 때는 그날이 다 가야 지난다 · 가는 편이 없으면 출발일
+    func testTasks_dayOnlyAnchorPassesNextDay() throws {
+        var car = TravelFixtures.car
+        car.pickup = .day("2027-05-10")
+        let trip = TravelFixtures.osakaTrip(bookings: [car])
+        let tasks = TripTaskEngine.tasks(trip: trip, child: child, now: at(2027, 5, 10, 23, 0), calendar: cal)
+        XCTAssertFalse(try task(tasks, .carSeat).isPast(now: at(2027, 5, 10, 23, 0), calendar: cal))
+        XCTAssertTrue(try task(tasks, .carSeat).isPast(now: at(2027, 5, 11, 0, 1), calendar: cal))
+        XCTAssertEqual(try task(tasks, .carSeat).pastText(calendar: cal), "렌터카 5.10(월) 인수로 지났어요")
+        XCTAssertEqual(try task(tasks, .solidsQuarantine).pastText(calendar: cal), "출발일 5.10(월)로 지났어요")
+    }
+
+    // 마감 글자 — 시안: 「가는 편 마감 5.8(토) 15:10」 · 「무료 취소 기한 5.10(월) 12:00」 · 지나면 「…은 지났어요」
+    func testDeadline_lineAndPassedText() {
+        let cancel = TripDeadline(label: "무료 취소 기한", at: at(2027, 5, 10, 12, 0))
+        XCTAssertEqual(cancel.line(calendar: cal), "무료 취소 기한 5.10(월) 12:00")
+        XCTAssertEqual(cancel.passedText, "무료 취소 기한은 지났어요")
+        let leg = TripDeadline(label: "가는 편", at: at(2027, 5, 8, 15, 10))
+        XCTAssertEqual(leg.line(calendar: cal), "가는 편 마감 5.8(토) 15:10")
+        XCTAssertEqual(leg.passedText, "가는 편 마감은 지났어요")
+        XCTAssertEqual(TripTask.upcoming([leg, cancel], now: at(2027, 5, 9)), [cancel])
+    }
+
+    func testRecommended_neverAfterAnchor() throws {
+        let now = at(2027, 5, 11, 9, 0)
+        let tasks = TripTaskEngine.tasks(trip: TravelFixtures.osakaTrip(), child: child, now: now, calendar: cal)
+        XCTAssertEqual(try task(tasks, .solidsQuarantine).recommendedOn, at(2027, 5, 10), "걸린 날(가는 편 출발)을 넘지 않는다")
+        XCTAssertEqual(try task(tasks, .hotelCrib).recommendedOn, at(2027, 5, 11), "체크인 전 = 오늘")
+        let before = TripTaskEngine.tasks(trip: TravelFixtures.osakaTrip(), child: child, now: at(2027, 5, 2, 10, 0), calendar: cal)
+        XCTAssertEqual(try task(before, .solidsQuarantine).recommendedOn, at(2027, 5, 3), "떠나기 전은 그대로(출발 7일 전)")
+    }
+
+    // 준비 — 여행 중 = 「남은 할 일 · 여행 2일째」 · 지난 일 · 끝낸 일(접기)
+    func testPrepList_duringTripSplitsPastAndDone() throws {
+        let now = at(2027, 5, 11, 9, 0)
+        let trip = TravelFixtures.osakaTrip()
+        let tasks = TripTaskOrdering.ordered(TripTaskEngine.tasks(trip: trip, child: child, now: now, calendar: cal), states: [])
+        let crib = try task(tasks, .hotelCrib)
+        let states = [TripTaskState(taskId: crib.id, isDone: true, assignee: nil)]
+        let list = TripTaskPrepList.build(tasks: tasks, states: states, trip: trip, now: now, calendar: cal)
+        XCTAssertEqual(list.groups.map(\.title), ["남은 할 일"])
+        XCTAssertEqual(list.groups.first?.range, "여행 2일째 5.11(화)")
+        XCTAssertEqual(Set(list.groups.first?.tasks.map(\.key) ?? []), [.bassinet, .infantMeal])
+        XCTAssertEqual(Set(list.past.map(\.key)), [.solidsQuarantine, .carSeat])
+        XCTAssertEqual(list.done.map(\.id), [crib.id])
+
+        let before = TripTaskPrepList.build(tasks: tasks, states: states, trip: trip, now: at(2027, 5, 2, 10, 0), calendar: cal)
+        XCTAssertNotEqual(before.groups.map(\.title), ["남은 할 일"], "떠나기 전은 주 묶음 그대로")
+        XCTAssertEqual(before.done, [], "떠나기 전 끝낸 일은 주 묶음 안에 그대로")
+        XCTAssertEqual(before.past, [])
     }
 }
 
@@ -430,6 +654,57 @@ final class BabyRhythmSummaryTests: XCTestCase {
         XCTAssertFalse(build(RhythmFixtures.week()).isRough)
         XCTAssertEqual(build(RhythmFixtures.week()).daysWithRecords, 7)
     }
+
+    // 268 — 같은 낮잠이 두 번 적혀도(다른 id) 묶음이 갈라지지 않는다
+    func testRhythm_duplicateNapsStillCluster() {
+        let week = RhythmFixtures.week()
+        let copies = week.filter { $0.id.hasPrefix("n1-") || $0.id.hasPrefix("n2-") }.map { nap in
+            Activity(id: "dup-\(nap.id)", babyId: nap.babyId, type: .sleep, startTime: nap.startTime, endTime: nap.endTime)
+        }
+        let naps = build(week + copies).naps
+        XCTAssertEqual(naps.map(\.startMinute), [580, 850])
+        XCTAssertEqual(naps.map(\.minutes), [70, 80])
+        XCTAssertEqual(naps[0].share, 1.0, accuracy: 0.001)
+        XCTAssertFalse(build(week + copies).napsVary)
+    }
+
+    // 겹치지 않는 두 낮잠은 둘로 남는다
+    func testRhythm_separateNapsStayTwo() {
+        var list: [Activity] = []
+        for d in 1...7 {
+            list.append(Activity(id: "a-\(d)", babyId: "b1", type: .sleep, startTime: TravelTestClock.at(2027, 5, d + 1, 9, 30),
+                                 endTime: TravelTestClock.at(2027, 5, d + 1, 10, 10)))
+            list.append(Activity(id: "b-\(d)", babyId: "b1", type: .sleep, startTime: TravelTestClock.at(2027, 5, d + 1, 10, 30),
+                                 endTime: TravelTestClock.at(2027, 5, d + 1, 11, 0)))
+        }
+        XCTAssertEqual(build(list).naps.map(\.startMinute), [570, 630])
+    }
+
+    // 같은 수유가 두 번 적혀도 간격의 가운데 값은 그대로(0분 간격이 섞이지 않는다)
+    func testRhythm_duplicateFeedsKeepInterval() {
+        let week = RhythmFixtures.week()
+        let copies = week.filter { $0.type == .feedingBottle }.map { feed in
+            Activity(id: "dup-\(feed.id)", babyId: feed.babyId, type: .feedingBottle, startTime: feed.startTime)
+        }
+        XCTAssertEqual(build(week + copies).dayFeedIntervalMin, 230)
+        let solidCopies = week.filter { $0.type == .feedingSolid }.map { solid in
+            Activity(id: "dup-\(solid.id)", babyId: solid.babyId, type: .feedingSolid, startTime: solid.startTime, foodName: solid.foodName)
+        }
+        XCTAssertEqual(build(week + solidCopies).solids.map(\.startMinute), [490, 1060], "이유식도 같은 시각은 한 번")
+    }
+
+    // 낮잠 기록은 있는데 시각이 날마다 달라 묶음이 없으면 「날마다 달라요」로 말할 수 있게 표시한다
+    func testRhythm_napsVaryFlag() {
+        let list = (1...7).map { d -> Activity in
+            let minute = 390 + (d - 1) * 110
+            let start = TravelTestClock.at(2027, 5, d + 1, minute / 60, minute % 60)
+            return Activity(id: "v-\(d)", babyId: "b1", type: .sleep, startTime: start, endTime: start.addingTimeInterval(40 * 60))
+        }
+        let r = build(list)
+        XCTAssertTrue(r.naps.isEmpty)
+        XCTAssertTrue(r.napsVary)
+        XCTAssertFalse(build(RhythmFixtures.week().filter { $0.type != .sleep }).napsVary, "잠 기록이 없으면 「기록 없음」")
+    }
 }
 
 // MARK: - Task 7 · 지도 주소 · 알림 계획
@@ -445,6 +720,13 @@ final class TripReminderPlannerTests: XCTestCase {
     }
 
     private func fire(_ id: String, in list: [TripReminder]) -> Date? { list.first { $0.identifier == id }?.fireAt }
+
+    // 262 — 알림에 여행 표시가 실려야 누르면 그 여행의 준비 칸이 열린다
+    func testTripReminder_carriesTripId() {
+        let list = reminders(now: at(2027, 5, 2, 10, 0))
+        XCTAssertFalse(list.isEmpty)
+        XCTAssertTrue(list.allSatisfy { $0.userInfo == ["type": "trip_deadline", "tripId": TravelFixtures.osakaTrip().id] })
+    }
 
     func testTwoRemindersPerDeadline() {
         let list = reminders(now: at(2027, 5, 2, 10, 0))
@@ -513,6 +795,17 @@ final class TripViewModelTests: XCTestCase {
                             reminders: scheduler, now: { now }, calendar: cal)
     }
 
+    // 🩸 2026-12-22 새 눈 검토 — 「만들기」를 두 번 누르면 같은 여행이 둘 생겼다
+    func testCreate_sameIdMakesOneTrip() async {
+        let store = MockTripFirestore()
+        let vm = TripListViewModel(provider: store)
+        for _ in 0..<2 {
+            _ = await vm.create(id: "new1", city: "후쿠오카", countryCode: "JP", startDay: "2027-05-03", endDay: "2027-05-06",
+                                currentUserId: "p", ownerUserId: nil, babyId: "b1")
+        }
+        XCTAssertEqual(vm.trips.map(\.id), ["new1"])
+    }
+
     // 공유받은 보호자는 소유자 경로로 읽는다
     func testLoadUsesOwnerPathForSharedBaby() async {
         let store = MockTripFirestore()
@@ -521,6 +814,33 @@ final class TripViewModelTests: XCTestCase {
         await vm.load(currentUserId: "p", ownerUserId: "o", babyId: "b1")
         XCTAssertEqual(store.capturedUserIds, ["o"])
         XCTAssertEqual(vm.trips.map(\.id), ["t1"])
+    }
+
+    // 263 — 모든 아이의 여행을 아이마다 주인 경로로 읽어 시작일 순으로
+    func testTripList_loadsEveryBaby() async {
+        let store = MockTripFirestore()
+        store.seed([TravelFixtures.osakaTrip()], userId: "o", babyId: "b1")
+        let second = Trip(id: "t2", babyId: "b2", countryCode: "JP", city: "후쿠오카", startDay: "2027-05-03", endDay: "2027-05-06")
+        store.seed([second], userId: "p", babyId: "b2")
+        let vm = TripListViewModel(provider: store)
+        await vm.load(currentUserId: "p", babies: [TripBabyPath(babyId: "b1", ownerUserId: "o"),
+                                                   TripBabyPath(babyId: "b2", ownerUserId: "p")])
+        XCTAssertEqual(vm.trips.map(\.id), ["t2", "t1"])
+        XCTAssertEqual(store.capturedUserIds, ["o", "p"])
+        await vm.load(currentUserId: nil, babies: [TripBabyPath(babyId: "b1", ownerUserId: "o")])
+        XCTAssertEqual(vm.trips, [], "로그아웃이면 읽지 않는다")
+    }
+
+    // 다른 아이의 여행은 그 아이 기록의 주인 경로로 지운다(고른 아이의 경로가 아니라)
+    @MainActor
+    func testTripOwner_followsTripsBaby() {
+        var shared = Baby(id: "b1", name: "첫째", birthDate: at(2026, 8, 30), gender: .female)
+        shared.ownerUserId = "o"
+        let mine = Baby(id: "b2", name: "둘째", birthDate: at(2026, 8, 30), gender: .male)
+        let trip = Trip(id: "t2", babyId: "b2", countryCode: "JP", city: "후쿠오카", startDay: "2027-05-03", endDay: "2027-05-06")
+        XCTAssertEqual(TripBabyPath.owner(of: trip, babies: [shared, mine], currentUserId: "p"), "p")
+        XCTAssertEqual(TripBabyPath.owner(of: TravelFixtures.osakaTrip(), babies: [shared, mine], currentUserId: "p"), "o")
+        XCTAssertNil(TripBabyPath.owner(of: trip, babies: [shared, mine], currentUserId: nil))
     }
 
     // 로그아웃 뒤에도 dataUserId 는 소유자 uid 를 돌려준다 — currentUserId 가 없으면 아무것도 안 읽는다
@@ -905,6 +1225,35 @@ final class TripBookingFormTests: XCTestCase {
         XCTAssertNil(TripBookingForm.problem(flight, calendar: cal))
     }
 
+    // 54 — 새로 넣는 렌터카만 업체를 묻는다(Babycare AI로 읽은 것 · 저장된 것을 고칠 때는 그대로)
+    func testRentalForm_newNeedsCompany() {
+        let cal = TravelTestClock.cal
+        let blank = TripBooking(id: "c9", kind: .rentalCar, pickup: .day("2027-05-10"))
+        XCTAssertEqual(TripBookingForm.entryProblem(blank, isNew: true, calendar: cal), "업체 이름을 입력해 주세요")
+        XCTAssertNil(TripBookingForm.entryProblem(blank, isNew: false, calendar: cal))
+        var named = blank
+        named.company = "  "
+        XCTAssertEqual(TripBookingForm.entryProblem(named, isNew: true, calendar: cal), "업체 이름을 입력해 주세요")
+        named.company = "오사카 렌터카"
+        XCTAssertNil(TripBookingForm.entryProblem(named, isNew: true, calendar: cal))
+        named.pickup = nil
+        XCTAssertEqual(TripBookingForm.entryProblem(named, isNew: true, calendar: cal), "인수 날짜를 골라 주세요")
+    }
+
+    // 266 — 일정 「추가」가 흐린 까닭
+    func testMoveForm_saysWhatIsMissing() {
+        var m = TripMove(id: "m1", startAt: TravelTestClock.at(2027, 5, 11, 10), minutes: 60, fromLabel: "", toLabel: "")
+        XCTAssertEqual(TripBookingForm.moveProblem(m, hasStart: true), "출발지를 넣어 주세요")
+        m.fromLabel = "교토 숙소"
+        XCTAssertEqual(TripBookingForm.moveProblem(m, hasStart: true), "도착지를 넣어 주세요")
+        m.toLabel = "오사카 숙소"
+        XCTAssertEqual(TripBookingForm.moveProblem(m, hasStart: false), "출발 시각을 넣어 주세요")
+        m.minutes = 0
+        XCTAssertEqual(TripBookingForm.moveProblem(m, hasStart: true), "소요 시간을 넣어 주세요")
+        m.minutes = 60
+        XCTAssertNil(TripBookingForm.moveProblem(m, hasStart: true))
+    }
+
     // 당일 렌터카 — 시각을 모르면 앞뒤를 모르므로 막지 않는다.
     func testSameDayCarWithoutTimesCanBeSaved() {
         let car = TripBooking(id: "c1", kind: .rentalCar, pickup: .day("2027-05-11"), carReturn: .day("2027-05-11"))
@@ -924,5 +1273,123 @@ final class TripBookingFormTests: XCTestCase {
         let f = TripBookingForm.newBooking(.flight, tripStart: at(5, 10), calendar: cal)
         XCTAssertNil(f.airline)
         XCTAssertNil(f.flightNumber)
+    }
+}
+
+/// 할 일 직접 적기(9 가 · 시안 TB-Todo-Custom) — 같은 목록에 · 담당 · 날짜 · 완료.
+@MainActor
+final class TripCustomTaskTests: XCTestCase {
+    private let cal = TravelTestClock.cal
+    private let child = TripChildContext(birthDate: TravelTestClock.at(2026, 8, 30), heightCm: nil, weightKg: nil,
+                                         meat: .noSolids, hasSolids: false)
+
+    private func trip(_ custom: [TripCustomTask]) -> Trip {
+        var trip = TravelFixtures.osakaTrip()
+        trip.customTasks = custom
+        return trip
+    }
+
+    private let cover = TripCustomTask(id: "c1", title: "유모차 비닐 커버 사기", day: "2027-05-09", createdAt: TravelTestClock.at(2027, 5, 1))
+    private let money = TripCustomTask(id: "c2", title: "엔화 바꾸기", day: nil, createdAt: TravelTestClock.at(2027, 5, 2))
+
+    func testTasks_customTaskJoinsList() throws {
+        let tasks = TripTaskEngine.tasks(trip: trip([cover, money]), child: child, now: TravelTestClock.at(2027, 5, 1, 9, 0), calendar: cal)
+        let c1 = try XCTUnwrap(tasks.first { $0.id == "custom-c1" })
+        XCTAssertEqual(c1.title, "유모차 비닐 커버 사기")
+        XCTAssertNil(c1.key, "규칙 카드가 없는 일")
+        XCTAssertEqual(c1.detail, "5.9(일)에 해요")
+        XCTAssertEqual(c1.recommendedOn, TravelTestClock.at(2027, 5, 9), "날을 골랐으면 그날")
+        XCTAssertTrue(c1.deadlines.isEmpty)
+        let c2 = try XCTUnwrap(tasks.first { $0.id == "custom-c2" })
+        XCTAssertNil(c2.detail)
+        XCTAssertEqual(c2.recommendedOn, TravelTestClock.at(2027, 5, 3), "날이 없으면 출발 전 주(출발 7일 전)")
+        // 지난 날을 골랐어도 오늘로 — 지난 일로 빼지 않는다(사람이 적은 일은 사람이 끝낸다)
+        let during = TripTaskEngine.tasks(trip: trip([cover]), child: child, now: TravelTestClock.at(2027, 5, 12, 9, 0), calendar: cal)
+        let late = try XCTUnwrap(during.first { $0.id == "custom-c1" })
+        XCTAssertEqual(late.recommendedOn, TravelTestClock.at(2027, 5, 12))
+        XCTAssertFalse(late.isPast(now: TravelTestClock.at(2027, 5, 12, 9, 0), calendar: cal))
+        // 준비 칸 · 홈의 남은 할 일에 같이 센다
+        let home = TravelHomeSummary.build(tasks: tasks, states: [], today: TravelTestClock.at(2027, 5, 1, 9, 0), calendar: cal)
+        XCTAssertEqual(home.openCount, tasks.count, "직접 적은 일도 남은 할 일 수에 든다")
+    }
+
+    func testCustomTask_roundTrip() throws {
+        let saved = trip([cover, money])
+        let back = try JSONDecoder().decode(Trip.self, from: JSONEncoder().encode(saved))
+        XCTAssertEqual(back.customTasks, [cover, money], "만든 순서대로")
+        let legacy = #"{"id":"t1","babyId":"b1","countryCode":"JP","city":"오사카","startDay":"2027-05-10","endDay":"2027-05-14","createdAt":0,"updatedAt":0}"#
+        XCTAssertEqual(try JSONDecoder().decode(Trip.self, from: Data(legacy.utf8)).customTasks, [])
+    }
+
+    private final class MemoryPreferences: TripReminderPreferencesStoring {
+        var options: TripReminderOptions = .all
+    }
+
+    func testCustomTask_deleteRemovesState() async throws {
+        let store = MockTripFirestore()
+        let start = TravelFixtures.osakaTrip()
+        try await store.createTrip(start, userId: "o")
+        let vm = TripDetailViewModel(trip: start, ownerUserId: "o", currentUserId: "p", babyBirthDate: TravelTestClock.at(2026, 8, 30),
+                                     provider: store, childData: MockTripChildData(), reminders: MockTripReminderScheduler(),
+                                     reminderPreferences: MemoryPreferences(), now: { TravelTestClock.at(2027, 5, 1, 9, 0) }, calendar: cal)
+        await vm.saveCustomTask(TripCustomTask(id: "c1", title: "  유모차 비닐 커버 사기 ", day: "2027-05-09", createdAt: TravelTestClock.at(2027, 5, 1)),
+                                assignee: .father)
+        XCTAssertEqual(vm.trip.customTasks.map(\.title), ["유모차 비닐 커버 사기"], "앞뒤 빈칸은 뗀다")
+        XCTAssertEqual(vm.state(for: "custom-c1")?.assignee, .father)
+        XCTAssertTrue(vm.tasks.contains { $0.id == "custom-c1" })
+        await vm.toggleDone("custom-c1")
+        var saved = try await store.fetchTrips(userId: "o", babyId: "b1").first
+        XCTAssertEqual(saved?.customTasks.map(\.id), ["c1"])
+        XCTAssertEqual(saved?.taskStates.first { $0.taskId == "custom-c1" }?.isDone, true)
+        // 담당 없음으로 새로 만든 일은 상태를 쓰지 않는다
+        await vm.saveCustomTask(TripCustomTask(id: "c2", title: "엔화 바꾸기", day: nil, createdAt: TravelTestClock.at(2027, 5, 1)), assignee: .unassigned)
+        XCTAssertNil(vm.state(for: "custom-c2"))
+
+        await vm.removeCustomTask(id: "c1")
+        XCTAssertEqual(vm.trip.customTasks.map(\.id), ["c2"])
+        XCTAssertNil(vm.state(for: "custom-c1"))
+        saved = try await store.fetchTrips(userId: "o", babyId: "b1").first
+        XCTAssertEqual(saved?.customTasks.map(\.id), ["c2"])
+        XCTAssertNil(saved?.taskStates.first { $0.taskId == "custom-c1" }, "체크 · 담당도 같이 지운다")
+    }
+
+    func testCustomTaskForm_dayChoices() {
+        let trip = TravelFixtures.osakaTrip()
+        XCTAssertEqual(TripCustomTaskForm.dayBeforeStart(trip, calendar: cal), "2027-05-09")
+        XCTAssertEqual(TripCustomTaskForm.dayBeforeStartTitle(trip, calendar: cal), "출발 전날 5.9(일)")
+        XCTAssertEqual(TripCustomTaskForm.problem(title: "  "), "할 일 이름을 적어 주세요")
+        XCTAssertNil(TripCustomTaskForm.problem(title: "엔화 바꾸기"))
+    }
+}
+
+// MARK: - 규칙 카드 다시 확인(53) — 작업 메모 없이, 공식 자료로 다시 확인한 날만
+
+final class TripRuleSourceTests: XCTestCase {
+    func testRuleSources_haveNoWorkMemos() {
+        for key in TripRuleKey.allCases {
+            let card = TripRuleCatalog.card(key)
+            let text = ([card.title, card.summary, card.exception, card.penalty].compactMap { $0 }
+                        + card.sources.flatMap { [$0.title, $0.note].compactMap { $0 } }).joined(separator: " ")
+            for memo in ["검색 요약", "접속이 막혀", "직접 접속"] {
+                XCTAssertFalse(text.contains(memo), "\(key) 카드에 작업 메모 「\(memo)」")
+            }
+            for source in card.sources {
+                XCTAssertEqual(source.checkedOn, "2026.12.21", "\(key) \(source.title) — 확인일 = 다시 확인한 날")
+                XCTAssertNil(source.note, "\(key) \(source.title) — 고객에게 보이는 메모 없음")
+                XCTAssertNotEqual(source.url.host, "www.koreanair.com", "\(key) — 열어 보지 못한 쪽은 출처로 달지 않는다")
+                XCTAssertFalse(source.url.path.hasPrefix("/api/"), "\(key) — 사람이 읽는 쪽으로 잇는다")
+            }
+        }
+    }
+
+    // 조사 결과(2026-12-21)가 카드 글과 다른 세 곳.
+    func testRuleCards_matchRecheckedSources() {
+        XCTAssertEqual(TripRuleCatalog.card(.infantMeal).summary, "대한항공 국제선은 출발 24시간 전까지 유아식(이유식·유아용 주스)을 신청해요.")
+        XCTAssertEqual(TripRuleCatalog.card(.liquidsOnboard).summary,
+                       "아이와 함께 타면 유아식·분유는 100ml를 넘어도 비행에 필요한 양만큼 가져갈 수 있어요. 보안검색 때 검색요원에게 따로 보여 줘요.")
+        let meat = TripRuleCatalog.card(.solidsQuarantine).exception ?? ""
+        XCTAssertTrue(meat.contains("둘 중 하나") && meat.contains("또는"), "지정외 기준 3 · 4 는 둘 중 하나: \(meat)")
+        XCTAssertEqual(Set(TripRuleCatalog.card(.liquidsOnboard).sources.compactMap { $0.url.host }), ["www.airport.kr", "www.law.go.kr"])
+        XCTAssertEqual(TripRuleCatalog.card(.bassinet).sources.compactMap { $0.url.host }, ["news.koreanair.com"])
     }
 }

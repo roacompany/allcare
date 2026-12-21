@@ -190,7 +190,12 @@ struct ContentView: View {
         }
         .onReceive(NotificationRouter.shared.$pendingDestination) { destination in
             guard let destination else { return }
-            closeTravelSpace { handleNotificationDestination(destination) }
+            if case .tripTasks(let tripId) = destination {
+                // 여행 마감 알림 — 여행 공간을 닫지 않고 그 여행의 준비 칸으로(262). 기록 창에 적던 것이 있으면 그 창을 그대로 둔다.
+                if authVM.isAuthenticated, !AppState.shared.isTypingInWindow { travelRouter.openTasks(tripId: tripId) }
+            } else {
+                closeTravelSpace { handleNotificationDestination(destination) }
+            }
             NotificationRouter.shared.pendingDestination = nil
         }
         .sheet(item: $reorderProduct) { product in
@@ -305,6 +310,9 @@ struct ContentView: View {
         case .announcements:
             openSettingsTab() // 설정 → SettingsView가 플래그를 소비해 공지 목록까지 push
             announcementVM.pendingOpenFromPush = true
+
+        case .tripTasks(let tripId):
+            travelRouter.openTasks(tripId: tripId)
 
         case .reorderProduct(let productId, let coupangURLString):
             if let urlString = coupangURLString, let url = URL(string: urlString) {

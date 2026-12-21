@@ -115,9 +115,10 @@ extension TripDetailViewModel {
     }
 
     private func drivingRoute(_ key: TripRouteKey) async -> RouteEstimate? {
-        if let known = routes[key] {
-            if case .found(let route) = known { return route }
-            return nil
+        switch routes[key] {
+        case .found(let route): return route
+        case .notFound: return nil
+        case .failed, nil: break  // 망이 끊겨 못 받은 구간은 다시 묻는다
         }
         let task: Task<RouteLookup, Never>
         if let running = routeTasks[key] {
@@ -147,6 +148,7 @@ extension TripDetailViewModel {
             routes[key] = .notFound
             return nil
         case .failed:
+            routes[key] = .failed
             return nil
         }
     }

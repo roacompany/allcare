@@ -24,6 +24,11 @@ enum TravelHomeSchedule {
         return "남은 할 일"
     }
 
+    /// 그날 예약 · 이동이 없을 때(272) — 오늘이면 「오늘 …」.
+    static func emptyText(day: Date, today: Date, calendar: Calendar) -> String {
+        calendar.isDate(day, inSameDayAs: today) ? "오늘 넣은 예약과 이동은 없어요" : "이날 넣은 예약과 이동은 없어요"
+    }
+
     /// 홈 항공편 칸(시안 Home-Flight) — 오늘 떠나는 편만. 없으면 nil.
     static func todayFlight(in trip: Trip, today: Date, calendar: Calendar) -> TripBooking? {
         let key = Trip.dayKey(today, calendar: calendar)

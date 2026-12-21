@@ -136,6 +136,17 @@ final class UITestTripFirestore: TripFirestoreProviding, @unchecked Sendable {
         }
     }
 
+    func savePlan(_ plan: TripPlan, tripId: String, babyId: String, userId: String) async throws {
+        change { trip in
+            trip.plans.removeAll { $0.id == plan.id }
+            trip.plans.append(plan)
+        }
+    }
+
+    func deletePlan(_ planId: String, tripId: String, babyId: String, userId: String) async throws {
+        change { $0.plans.removeAll { $0.id == planId } }
+    }
+
     func deleteMove(_ moveId: String, tripId: String, babyId: String, userId: String) async throws {
         change { $0.moves.removeAll { $0.id == moveId } }
     }
@@ -145,6 +156,27 @@ final class UITestTripFirestore: TripFirestoreProviding, @unchecked Sendable {
             trip.city = city
             trip.startDay = startDay
             trip.endDay = endDay
+        }
+    }
+
+    func updateInsuranceContact(_ contact: String?, tripId: String, babyId: String, userId: String) async throws {
+        change { $0.insuranceContact = contact }
+    }
+
+    func saveCustomTask(_ task: TripCustomTask, state: TripTaskState?, tripId: String, babyId: String, userId: String) async throws {
+        change { trip in
+            if let i = trip.customTasks.firstIndex(where: { $0.id == task.id }) { trip.customTasks[i] = task } else { trip.customTasks.append(task) }
+            if let state {
+                trip.taskStates.removeAll { $0.taskId == state.taskId }
+                trip.taskStates.append(state)
+            }
+        }
+    }
+
+    func deleteCustomTask(_ customTaskId: String, tripId: String, babyId: String, userId: String) async throws {
+        change { trip in
+            trip.customTasks.removeAll { $0.id == customTaskId }
+            trip.taskStates.removeAll { $0.taskId == "custom-\(customTaskId)" }
         }
     }
 }

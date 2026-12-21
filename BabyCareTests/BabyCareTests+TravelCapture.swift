@@ -208,7 +208,8 @@ private final class FakeCaptureText: CaptureTextReading, @unchecked Sendable {
 private final class FakeExtractor: CaptureExtracting, @unchecked Sendable {
     var result = CaptureExtraction()
     var error: Error?
-    var reader: CaptureReader { .appleIntelligence }
+    var reads: CaptureReader = .appleIntelligence
+    var reader: CaptureReader { reads }
     func extract(from text: String) async throws -> CaptureExtraction {
         if let error { throw error }
         return result
@@ -265,6 +266,19 @@ final class CaptureViewModelTests: XCTestCase {
     }
 
     // 기기 모델이 실패하면 규칙으로(항공편만)
+    // 261 — 항공편만 읽는 휴대폰이면 사진을 고르기 전에 안다
+    func testCaptureReadsFlightsOnly() {
+        let rules = FakeExtractor()
+        rules.reads = .rulesFlightsOnly
+        XCTAssertTrue(vm(text: FakeCaptureText(), extractor: rules).captureReadsFlightsOnly)
+        XCTAssertFalse(vm(text: FakeCaptureText(), extractor: FakeExtractor()).captureReadsFlightsOnly)
+        XCTAssertEqual(TripCaptureText.empty(reader: .rulesFlightsOnly, failed: false), "이 기기에서는 항공편만 읽어요. 숙소와 렌터카는 직접 넣어 주세요.")
+        XCTAssertEqual(TripCaptureText.empty(reader: .appleIntelligence, failed: false), "예약 정보를 찾지 못했어요. 항공편·숙소·렌터카 추가로 직접 입력해 주세요.")
+        XCTAssertEqual(TripCaptureText.empty(reader: .rulesFlightsOnly, failed: true), "이미지를 읽지 못했어요")
+        XCTAssertEqual(TripCaptureText.subtitle(flightsOnly: true), "이 기기에서는 항공편만 읽어요")
+        XCTAssertEqual(TripCaptureText.subtitle(flightsOnly: false), "예약확인 이미지를 읽고 정리합니다")
+    }
+
     func testFallsBackToRulesWhenModelFails() async {
         let text = FakeCaptureText()
         text.texts = [airlineMailText]

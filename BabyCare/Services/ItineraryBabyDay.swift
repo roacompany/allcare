@@ -1,6 +1,6 @@
 import Foundation
 
-/// 아기 리듬을 하루에 놓는다(시안 일정 판) — 수유는 낮잠 뒤로 밀고, 비행·운전과 겹치면 말한다. 순수.
+/// 아기 리듬을 하루에 놓는다(시안 일정 판) — 수유는 낮잠 뒤로 밀고, 비행·이동과 겹치면 말한다. 순수.
 struct ItineraryBabyDay {
     /// 수유·이유식이 공항에 있을 시각 — 출발 2시간 전부터 · 도착 1시간 뒤까지.
     nonisolated static let airportBeforeDepartureMinutes = 120
@@ -40,7 +40,7 @@ struct ItineraryBabyDay {
         let bed = at(minute)
         let margin = TimeInterval(Self.bedtimeCautionMinutes * 60)
         guard reach >= bed.addingTimeInterval(-margin), reach <= bed.addingTimeInterval(margin) else { return nil }
-        let advice = "차에서 잠들면 숙소에서 바로 눕힐 수 있게 아기침대 요청을 먼저 확인하세요."
+        let advice = "이동 중에 잠들면 숙소에서 바로 눕힐 수 있게 아기침대 요청을 먼저 확인하세요."
         return Itinerary.Caution(title: "밤잠 시간과 맞닿아요",
                                  body: rhythm.carSeatNaps > 0 ? "카시트에서 잔 기록이 \(rhythm.carSeatNaps)번 있어요. \(advice)" : advice,
                                  timing: "빨라야 \(clock(reach))에 닿고, 밤잠은 \(TravelChildText.clock(minute))이에요.")
@@ -83,7 +83,7 @@ struct ItineraryBabyDay {
         rhythm.naps.map { nap in
             let start = at(nap.startMinute), end = at(nap.startMinute + nap.minutes)
             let hit = spans.first { start < $0.end && end > $0.start }
-            let detail = hit.map { "\(sharePrefix(nap)), \($0.isFlight ? "탑승" : "운전") 시간과 겹쳐요" } ?? "\(sharePrefix(nap)) 이 시간쯤 잤어요"
+            let detail = hit.map { "\(sharePrefix(nap)), \($0.isFlight ? "탑승" : "이동") 시간과 겹쳐요" } ?? "\(sharePrefix(nap)) 이 시간쯤 잤어요"
             return line("nap-\(nap.startMinute)", start, "낮잠 약 \(nap.minutes)분", detail)
         }
     }
@@ -93,8 +93,8 @@ struct ItineraryBabyDay {
             let time = at(solid.startMinute)
             let place = airport(at: time)
             let base = countShare(solid)
-            let detail = travelNote(time) ?? place.flatMap { TripEntryChoices.airportName($0) }.map { "\(base) 이 시간쯤, \($0)에 있을 때예요" } ?? "\(base) 이 시간쯤 먹었어요"
-            return line("solid-\(solid.startMinute)", time, "이유식", detail, airportCode: travelNote(time) == nil ? place : nil)
+            let detail = travelNote(time) ?? place.flatMap { TripEntryChoices.airportName($0.code) }.map { "\(base) 이 시간쯤, \($0)에 있을 때예요" } ?? "\(base) 이 시간쯤 먹었어요"
+            return line("solid-\(solid.startMinute)", time, "이유식", detail, airport: travelNote(time) == nil ? place : nil)
         }
     }
 
@@ -116,7 +116,7 @@ struct ItineraryBabyDay {
             let time = at(minute)
             let note = travelNote(time)
             let base = moved ? "낮잠에서 깬 뒤로 잡았어요" : minute == wake ? "깬 뒤 바로, 이후 약 \(TripDelayPlanner.durationText(interval))마다" : nil
-            out.append(line("feed-\(minute)", time, "수유", note ?? base, airportCode: note == nil ? airport(at: time) : nil))
+            out.append(line("feed-\(minute)", time, "수유", note ?? base, airport: note == nil ? airport(at: time) : nil))
             minute += interval
         }
         return out
@@ -129,26 +129,26 @@ struct ItineraryBabyDay {
         return [line("bedtime", time, "밤잠", detail)]
     }
 
-    private func line(_ id: String, _ time: Date, _ title: String, _ detail: String?, airportCode: String? = nil) -> PlacedLine {
-        PlacedLine(line: Itinerary.Line(id: id, clock: clock(time), title: title, detail: detail, lane: .baby, airportCode: airportCode), at: time)
+    private func line(_ id: String, _ time: Date, _ title: String, _ detail: String?, airport: Itinerary.AirportStop? = nil) -> PlacedLine {
+        PlacedLine(line: Itinerary.Line(id: id, clock: clock(time), title: title, detail: detail, lane: .baby, airport: airport), at: time)
     }
 
     // MARK: - 판단
 
     private func travelNote(_ time: Date) -> String? {
-        spans.first { time >= $0.start && time < $0.end }.map { $0.isFlight ? "비행 중이에요" : "운전 중이에요" }
+        spans.first { time >= $0.start && time < $0.end }.map { $0.isFlight ? "비행 중이에요" : "이동 중이에요" }
     }
 
-    /// 수유·이유식이 공항에 있을 시각이면 그 공항.
-    private func airport(at time: Date) -> String? {
+    /// 수유·이유식이 공항에 있을 시각이면 그 공항 — 떠나기 전인지 내린 뒤인지와 그 편까지.
+    private func airport(at time: Date) -> Itinerary.AirportStop? {
         for f in flights {
             if let depart = f.depart?.time, time < depart,
                time >= depart.addingTimeInterval(-TimeInterval(Self.airportBeforeDepartureMinutes * 60)) {
-                return f.fromAirport
+                return .of(f, f.fromAirport, arriving: false)
             }
             if let arrive = f.arrive?.time, time >= arrive,
                time <= arrive.addingTimeInterval(TimeInterval(Self.airportAfterArrivalMinutes * 60)) {
-                return f.toAirport
+                return .of(f, f.toAirport, arriving: true)
             }
         }
         return nil

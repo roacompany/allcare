@@ -86,11 +86,41 @@ final class MockTripFirestore: TripFirestoreProviding, @unchecked Sendable {
         try mutate(userId, babyId, tripId) { $0.moves.removeAll { $0.id == moveId } }
     }
 
+    func savePlan(_ plan: TripPlan, tripId: String, babyId: String, userId: String) async throws {
+        try mutate(userId, babyId, tripId) { trip in
+            if let i = trip.plans.firstIndex(where: { $0.id == plan.id }) { trip.plans[i] = plan } else { trip.plans.append(plan) }
+        }
+    }
+
+    func deletePlan(_ planId: String, tripId: String, babyId: String, userId: String) async throws {
+        try mutate(userId, babyId, tripId) { $0.plans.removeAll { $0.id == planId } }
+    }
+
     func updateTripInfo(city: String, startDay: String, endDay: String, tripId: String, babyId: String, userId: String) async throws {
         try mutate(userId, babyId, tripId) { trip in
             trip.city = city
             trip.startDay = startDay
             trip.endDay = endDay
+        }
+    }
+
+    func updateInsuranceContact(_ contact: String?, tripId: String, babyId: String, userId: String) async throws {
+        try mutate(userId, babyId, tripId) { $0.insuranceContact = contact }
+    }
+
+    func saveCustomTask(_ task: TripCustomTask, state: TripTaskState?, tripId: String, babyId: String, userId: String) async throws {
+        try mutate(userId, babyId, tripId) { trip in
+            if let i = trip.customTasks.firstIndex(where: { $0.id == task.id }) { trip.customTasks[i] = task } else { trip.customTasks.append(task) }
+            if let state {
+                if let i = trip.taskStates.firstIndex(where: { $0.taskId == state.taskId }) { trip.taskStates[i] = state } else { trip.taskStates.append(state) }
+            }
+        }
+    }
+
+    func deleteCustomTask(_ customTaskId: String, tripId: String, babyId: String, userId: String) async throws {
+        try mutate(userId, babyId, tripId) { trip in
+            trip.customTasks.removeAll { $0.id == customTaskId }
+            trip.taskStates.removeAll { $0.taskId == "custom-\(customTaskId)" }
         }
     }
 
@@ -149,6 +179,9 @@ final class MockTripReminderScheduler: TripReminderScheduling {
     var replaced: [(tripId: String, reminders: [TripReminder])] = []
     var cancelled: [String] = []
     var cancelledKinds: [String] = []
+    var denied = false
+
+    func notificationsDenied() async -> Bool { denied }
 
     func replaceTripReminders(tripId: String, with reminders: [TripReminder]) async {
         replaced.append((tripId, reminders))

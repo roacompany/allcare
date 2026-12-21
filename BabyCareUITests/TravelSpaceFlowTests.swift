@@ -45,7 +45,7 @@ final class TravelSpaceFlowTests: XCTestCase {
             XCTAssertTrue(travelTab(app, id).exists, id)
         }
         XCTAssertTrue(travelTab(app, "home").isSelected, "처음엔 홈")
-        let back = app.buttons["베이비케어로 돌아가기"].firstMatch
+        let back = app.buttons["travel.back"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         // 전체 화면 아래에 베이비케어 바가 남아 있어도(시스템 표시 방식) 손님은 누를 수 없어야 한다 — 가려졌나로 잰다.
         XCTAssertFalse(babyCareBar(app).buttons["더 보기"].isHittable, "여행 공간이 떠 있는 동안 베이비케어 바는 가려진다")

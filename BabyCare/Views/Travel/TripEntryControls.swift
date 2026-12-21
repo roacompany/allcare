@@ -8,10 +8,15 @@ struct TripEntryScaffold<Content: View>: View {
     let actionTitle: String
     let canSubmit: Bool
     var problem: String?
+    /// 처음 값과 다른 것이 있나 — 있으면 닫기 전에 묻는다(255).
+    var isDirty = false
     let onSubmit: () -> Void
     @ViewBuilder let content: () -> Content
 
     @Environment(\.dismiss) private var dismiss
+    @State private var askingToClose = false
+    /// 적던 것이 있는 동안 마감 알림이 여행을 바꾸지 않게(TravelSpaceRouter.isTyping) — 창마다 하나.
+    @State private var windowId = UUID().uuidString
 
     var body: some View {
         NavigationStack {
@@ -45,9 +50,61 @@ struct TripEntryScaffold<Content: View>: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("취소") { dismiss() }
+                    Button("취소") {
+                        if isDirty { askingToClose = true } else { dismiss() }
+                    }
                 }
             }
+            .confirmationDialog("저장하지 않고 닫을까요?", isPresented: $askingToClose, titleVisibility: .visible) {
+                Button("닫기", role: .destructive) { dismiss() }
+                Button("취소", role: .cancel) {}
+            } message: {
+                Text("넣은 내용은 저장되지 않아요.")
+            }
+        }
+        .interactiveDismissDisabled(isDirty)
+        .onChange(of: isDirty, initial: true) { _, dirty in
+            TravelSpaceRouter.shared.setTyping(windowId, dirty)
+        }
+        .onDisappear {
+            TravelSpaceRouter.shared.setTyping(windowId, false)
+        }
+    }
+}
+
+/// 고치는 창 내용 끝 빨간 지우기(259 · 시안 TB-Booking-Delete) — 이름을 보여 주고 물은 뒤, 창을 닫고 지운다.
+struct TripEntryDeleteButton: View {
+    let title: String
+    let question: String
+    let confirmTitle: String
+    let message: String
+    let onDelete: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var asking = false
+
+    var body: some View {
+        Button {
+            asking = true
+        } label: {
+            Text(title)
+                .travelFont(14)
+                .foregroundStyle(TravelStyle.red)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 8)
+        .padding(.bottom, 16)
+        .accessibilityIdentifier("trip.entry.delete")
+        .confirmationDialog(question, isPresented: $asking, titleVisibility: .visible) {
+            Button(confirmTitle, role: .destructive) {
+                dismiss()
+                onDelete()
+            }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text(message)
         }
     }
 }
@@ -187,9 +244,10 @@ struct TripChoiceChip: View {
             .padding(.trailing, 14)
             .frame(minHeight: 36)
             .background(Capsule().fill(selected ? TravelStyle.ink : TravelStyle.chip))
-            .contentShape(Capsule())
+            .travelHitPadding(vertical: 4)
         }
         .buttonStyle(.plain)
+        .travelHitArea(vertical: 4)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
@@ -214,9 +272,10 @@ struct TravelAddChip: View {
             .frame(maxWidth: wide ? .infinity : nil, minHeight: wide ? 44 : 36)
             .background(RoundedRectangle(cornerRadius: 6).fill(TravelStyle.page))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(TravelStyle.primary, lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .travelHitPadding(vertical: wide ? 0 : 4)
         }
         .buttonStyle(.plain)
+        .travelHitArea(vertical: wide ? 0 : 4)
         .accessibilityLabel(title.hasSuffix("추가") ? title : "\(title) 추가")
     }
 }
@@ -288,15 +347,23 @@ struct TripOptionalTimeRow: View {
                     .padding(.horizontal, 14)
                     .frame(minHeight: 36)
                     .background(RoundedRectangle(cornerRadius: 8).fill(TravelStyle.chip))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(title) \(text)")
             .accessibilityIdentifier("time.\(title).input")
             if hasValue {
-                Button("비우기") { hasValue = false }
-                    .travelFont(13)
-                    .foregroundStyle(TravelStyle.sub)
-                    .buttonStyle(.plain)
+                Button {
+                    hasValue = false
+                } label: {
+                    Text("비우기")
+                        .travelFont(13)
+                        .foregroundStyle(TravelStyle.sub)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
         .frame(minHeight: 48)

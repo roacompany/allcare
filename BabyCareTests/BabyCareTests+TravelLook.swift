@@ -123,6 +123,12 @@ final class TravelLookRenderTests: XCTestCase {
         }, height: 1700, name: "look_prep_rules")
         try render(TripRuleCardSheet(card: TripRuleCatalog.card(.bassinet), childNote: "8개월 · 키 70.5cm — 배시넷 기준 안이에요"),
                    height: 1000, name: "look_rule_card")
+        try render(TripRuleCardSheet(card: TripRuleCatalog.card(.solidsQuarantine), childNote: nil), height: 1100, name: "look_rule_card_meat")
+        // 공항 수유실(5) — 일정 줄 「탑승구 근처 수유실 보기」가 여는 창 · 항공사를 몰라 터미널 둘
+        try render(AirportFacilitySheet(guide: AirportGuide(code: "ICN", terminals: vm.nursing(for: .init(code: "ICN", arriving: false, bookingId: "f1")))),
+                   height: 1000, name: "look_nursing_icn")
+        try render(AirportFacilitySheet(guide: AirportGuide(code: "KIX", terminals: AirportFacilityCatalog.terminals(airport: "KIX", other: "ICN", airline: "7C"))),
+                   height: 1000, name: "look_nursing_kix_two")
     }
 }
 

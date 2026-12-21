@@ -4,11 +4,12 @@ import SwiftUI
 /// TravelList 안에서 줄 여러 개를 낸다.
 struct TripRulesSection: View {
     let vm: TripDetailViewModel
-    @State private var openedCard: TripRuleCard?
+    /// 줄이 여는 창 — 목록에 단다(TravelSheets · 줄에 달면 그 줄이 그려질 때까지 안 뜬다).
+    var sheets: Binding<TravelSheets> = .constant(TravelSheets())
 
     var body: some View {
         let cards = vm.ruleCards
-        let airports = vm.airports
+        let guides = vm.airportGuides
         let hasNonKoreanAir = vm.trip.bookings.contains {
             $0.kind == .flight && ($0.airline ?? "").uppercased() != TripRuleCatalog.koreanAir
         }
@@ -28,7 +29,7 @@ struct TripRulesSection: View {
         ForEach(cards, id: \.key) { card in
             let task = vm.tasks.first { $0.key == card.key }
             Button {
-                openedCard = card
+                sheets.wrappedValue.ruleCard = card
             } label: {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -60,7 +61,7 @@ struct TripRulesSection: View {
             .travelRow()
         }
         if hasNonKoreanAir {
-            Text("대한항공이 아닌 항공사 규칙은 아직 없어요.")
+            Text("대한항공이 아닌 항공사 규칙은 아직 없어요. 신청 기한은 항공사에 물어봐 주세요.")
                 .travelFont(13)
                 .foregroundStyle(TravelStyle.sub)
                 .padding(.bottom, 8)
@@ -77,33 +78,33 @@ struct TripRulesSection: View {
                     .travelFont(13)
                     .foregroundStyle(TravelStyle.sub)
             }
-            if airports.isEmpty {
+            if guides.isEmpty {
                 Text("항공편을 추가하면 출발·도착 공항 안내가 보여요.")
                     .travelFont(14)
                     .foregroundStyle(TravelStyle.sub)
             }
-            ForEach(airports, id: \.code) { a in
-                if let f = a.facility {
-                    TravelAirportBox(facility: f, flights: flightLine(a.code))
-                } else {
-                    Text("\(a.code) — 이 공항은 아직 정보가 없어요")
-                        .travelFont(14)
-                        .foregroundStyle(TravelStyle.sub)
+            ForEach(guides) { g in
+                if g.terminals.isEmpty {
+                    TravelNoAirportInfo(text: "\(g.code) — 이 공항은 아직 정보가 없어요")
+                }
+                ForEach(g.terminals) { t in
+                    if let f = t.facility {
+                        TravelAirportBox(facility: f, flights: flightLine(vm.flights(at: t), code: g.code))
+                    } else {
+                        TravelNoAirportInfo(text: g.terminals.count == 1 ? "\(g.name) — 이 공항은 아직 정보가 없어요" : "\(t.title) — 이 터미널은 아직 정보가 없어요")
+                    }
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .travelRow(top: 14, bottom: 16)
-        .sheet(item: $openedCard) { card in
-            TripRuleCardSheet(card: card, childNote: vm.tasks.first { $0.key == card.key }?.childNote)
-        }
     }
 
-    /// 「5.10(월) 15:10 KE725 출발 · 5.14(금) 14:00 KE724 도착」 — 그 공항을 쓰는 편.
-    private func flightLine(_ code: String) -> String? {
+    /// 「5.10(월) 15:10 KE725 출발 · 5.14(금) 14:00 KE724 도착」 — 그 터미널을 쓰는 편.
+    private func flightLine(_ flights: [TripBooking], code: String) -> String? {
         let cal = vm.calendar
         var parts: [String] = []
-        for f in vm.flightBookings {
+        for f in flights {
             let number = f.flightNumber ?? ""
             if f.fromAirport?.uppercased() == code, let d = f.depart ?? f.arrive {
                 parts.append("\(f.depart?.time == nil ? TripDateText.day(d, calendar: cal) : TripDateText.when(d, calendar: cal)) \(number) 출발")
@@ -120,6 +121,7 @@ struct TripRulesSection: View {
 struct TravelAirportBox: View {
     let facility: AirportFacility
     let flights: String?
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -142,11 +144,13 @@ struct TravelAirportBox: View {
                             Text(room.line)
                                 .travelFont(14)
                                 .foregroundStyle(TravelStyle.ink)
+                                .fixedSize(horizontal: false, vertical: true)
                             if let sub = room.sub {
-                                Text(sub)
+                                Text(TravelText.keepNumbersWithUnits(sub))
                                     .travelFont(13)
                                     .foregroundStyle(TravelStyle.sub)
                                     .monospacedDigit()
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
@@ -156,6 +160,7 @@ struct TravelAirportBox: View {
                     Text(facility.diaper)
                         .travelFont(14)
                         .foregroundStyle(TravelStyle.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let caution = facility.caution {
@@ -164,9 +169,13 @@ struct TravelAirportBox: View {
                     .travelLineHeight(1.45, size: 13)
                     .foregroundStyle(TravelStyle.sub)
             }
-            Link(destination: facility.source.url) {
-                TravelLinkLabel(text: "공항 안내 보기 · 확인일 \(facility.source.checkedOn)")
-            }
+            // 🩸 한 줄에 상자가 여럿이라 Link 를 두면 줄 어디를 눌러도 고리가 열린다(줄 안 Link 는 줄 전체 탭을 가져간다 · 2026-11-06).
+            TravelLinkLabel(text: "공항 안내 보기 · 확인일 \(facility.source.checkedOn)")
+                .contentShape(Rectangle())
+                .onTapGesture { openURL(facility.source.url) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(facility.airportName) \(facility.terminal) 공항 안내 보기")
+                .accessibilityAddTraits(.isLink)
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
@@ -182,19 +191,38 @@ struct TravelAirportBox: View {
     }
 }
 
-/// 공항 시설 안내 한 장(일정 칸 「수유실 보기」) — 규칙 칸과 같은 상자.
+/// 자료가 없는 공항 · 터미널 한 줄.
+struct TravelNoAirportInfo: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .travelFont(14)
+            .foregroundStyle(TravelStyle.sub)
+    }
+}
+
+/// 공항 시설 안내 한 장(일정 칸 「… 수유실 보기」) — 규칙 칸과 같은 상자 · 그 편이 쓸 수 있는 터미널마다.
 struct AirportFacilitySheet: View {
-    let facility: AirportFacility
+    let guide: AirportGuide
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                TravelAirportBox(facility: facility, flights: nil)
-                    .padding(TravelStyle.gutter)
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(guide.terminals) { t in
+                        if let f = t.facility {
+                            TravelAirportBox(facility: f, flights: nil)
+                        } else {
+                            TravelNoAirportInfo(text: "\(t.title) — 이 터미널은 아직 정보가 없어요")
+                        }
+                    }
+                }
+                .padding(TravelStyle.gutter)
             }
             .background(TravelStyle.page)
-            .navigationTitle("\(facility.airportName) \(facility.terminal)")
+            .navigationTitle(guide.terminals.count == 1 ? guide.terminals[0].title : "\(guide.name) 수유실")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -207,8 +235,4 @@ struct AirportFacilitySheet: View {
 
 extension TripRuleCard: Identifiable {
     var id: String { key.rawValue }
-}
-
-extension AirportFacility: Identifiable {
-    var id: String { "\(airportCode)-\(terminal)" }
 }

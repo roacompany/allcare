@@ -12,8 +12,8 @@ struct TripScheduleSection: View {
     /// 「아기침대 요청 할 일 보기」.
     var onShowTasks: () -> Void = {}
     @State private var localDay: Date?
-    @State private var openedFacility: AirportFacility?
-    @State private var openedRule: TripRuleCard?
+    /// 줄이 여는 창 — 목록에 단다(TravelSheets · 줄에 달면 그 줄이 그려질 때까지 안 뜬다).
+    var sheets: Binding<TravelSheets> = .constant(TravelSheets())
 
     private var cal: Calendar { vm.calendar }
 
@@ -97,21 +97,15 @@ struct TripScheduleSection: View {
                     .travelRow(bottom: 12)
             }
             ForEach(Array(plan.lines.enumerated()), id: \.element.id) { index, line in
-                TripItineraryLineRow(line: line, facility: facility(for: line), isFirst: index == 0, isLast: index == plan.lines.count - 1,
-                                     onFacility: { openedFacility = $0 },
-                                     onRule: { openedRule = TripRuleCatalog.card($0) },
+                TripItineraryLineRow(line: line, nursing: nursing(for: line), isFirst: index == 0, isLast: index == plan.lines.count - 1,
+                                     onFacility: { sheets.wrappedValue.guide = $0 },
+                                     onRule: { sheets.wrappedValue.ruleCard = TripRuleCatalog.card($0) },
                                      onEdit: onEdit, onShowTasks: onShowTasks)
                     .travelRow()
             }
             Color.clear
                 .frame(height: 16)
                 .travelRow()
-                .sheet(item: $openedFacility) { f in
-                    AirportFacilitySheet(facility: f)
-                }
-                .sheet(item: $openedRule) { card in
-                    TripRuleCardSheet(card: card, childNote: vm.tasks.first { $0.key == card.key }?.childNote)
-                }
         }
     }
 
@@ -148,23 +142,32 @@ struct TripScheduleSection: View {
     private var rhythmNote: String {
         if vm.childLoadFailed { return "아기 기록을 불러오지 못했어요. 낮잠·수유 시간이 빠져 있어요." }
         guard let rhythm = vm.rhythm else { return "아기 기록이 있으면 낮잠·수유 시간을 같이 보여 드려요." }
-        return "베이비케어 최근 7일 기록으로 계산한 아이 리듬 위에 비행과 운전을 놓았어요." + (rhythm.isRough ? " 기록이 적어 대략이에요." : "")
+        return "베이비케어 최근 7일 기록으로 계산한 아이 리듬 위에 비행과 이동을 놓았어요." + (rhythm.isRough ? " 기록이 적어 대략이에요." : "")
     }
 
-    private func facility(for line: Itinerary.Line) -> AirportFacility? {
-        guard let code = line.airportCode else { return nil }
-        return vm.airports.first { $0.code == code.uppercased() && $0.facility != nil }?.facility
+    /// 「탑승구 근처 수유실 보기」 · 「입국장 1층 수유실 보기」 — 그 편이 쓰는 터미널(자료가 없으면 고리 없음).
+    private func nursing(for line: Itinerary.Line) -> TripNursingLink? {
+        guard let stop = line.airport else { return nil }
+        let terminals = vm.nursing(for: stop)
+        guard let text = AirportFacilityCatalog.linkText(terminals, arriving: stop.arriving) else { return nil }
+        return TripNursingLink(text: text, guide: AirportGuide(code: stop.code, terminals: terminals))
     }
 }
 
 /// 일정 한 줄(시안) — 시각 44(14 굵게 · 아래 작은 말) · 선 16(아이 = 빈 점 · 여행 = 검은 점 · 찾아낸 이동 = 점선) · 내용(아이는 상자).
 /// 🩸 줄 안에 Link·Button 을 두면 그것이 줄 전체의 탭을 가져간다 — 글자 고리는 제스처로 제 자리만 받는다(2026-11-06).
+/// 일정 줄의 수유실 고리 — 글과 누르면 여는 안내.
+struct TripNursingLink {
+    let text: String
+    let guide: AirportGuide
+}
+
 struct TripItineraryLineRow: View {
     let line: Itinerary.Line
-    let facility: AirportFacility?
+    let nursing: TripNursingLink?
     var isFirst = false
     var isLast = false
-    let onFacility: (AirportFacility) -> Void
+    let onFacility: (AirportGuide) -> Void
     let onRule: (TripRuleKey) -> Void
     let onEdit: (Itinerary.Line.Target) -> Void
     let onShowTasks: () -> Void
@@ -315,8 +318,8 @@ struct TripItineraryLineRow: View {
 
     @ViewBuilder
     private var facilityLink: some View {
-        if let facility {
-            tapLink("\(facility.airportName) 수유실 보기") { onFacility(facility) }
+        if let nursing {
+            tapLink(nursing.text) { onFacility(nursing.guide) }
         }
     }
 

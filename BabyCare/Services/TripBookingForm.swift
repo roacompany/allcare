@@ -2,6 +2,23 @@ import Foundation
 
 /// 예약 입력의 규칙 — 다듬기 · 저장 막는 까닭 · 기본값. 순수 함수(시트가 부른다).
 enum TripBookingForm {
+    /// 넣는 창의 물음 — 새 렌터카는 업체부터 묻는다(54 · 시안 TB-Entry-Rental).
+    /// ⛔ 같이 쓰는 problem 에 넣지 않는다 — Babycare AI로 읽은 렌터카 · 업체 없이 저장된 렌터카를 고칠 때까지 막힌다.
+    static func entryProblem(_ booking: TripBooking, isNew: Bool, calendar: Calendar) -> String? {
+        if isNew, booking.kind == .rentalCar, (booking.company ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "업체 이름을 입력해 주세요"
+        }
+        return problem(booking, calendar: calendar)
+    }
+
+    /// 일정 「추가」가 흐린 까닭(266) — 위에서 아래 순서로 처음 빈 것.
+    static func moveProblem(_ move: TripMove, hasStart: Bool) -> String? {
+        if move.fromLabel.trimmingCharacters(in: .whitespaces).isEmpty { return "출발지를 넣어 주세요" }
+        if move.toLabel.trimmingCharacters(in: .whitespaces).isEmpty { return "도착지를 넣어 주세요" }
+        if !hasStart { return "출발 시각을 넣어 주세요" }
+        if move.minutes <= 0 { return "소요 시간을 넣어 주세요" }
+        return nil
+    }
 
     /// 코드의 공백을 지우고 대문자로 — 「 KE」라고 넣어도 대한항공 규칙·공항 안내가 꺼지지 않게.
     static func normalized(_ booking: TripBooking) -> TripBooking {
@@ -153,5 +170,22 @@ enum TripBookingForm {
         guard let s else { return nil }
         let v = s.trimmingCharacters(in: .whitespacesAndNewlines)
         return v.isEmpty ? nil : v
+    }
+}
+
+/// 넣는 창을 닫기 전에 물을지(255) — 처음 값과 다르면 묻는다. 적었다 지운 빈칸은 처음과 같다.
+enum TripEntryDraft {
+    static func changed(_ initial: TripBooking, _ current: TripBooking) -> Bool {
+        TripBookingForm.normalized(initial) != TripBookingForm.normalized(current)
+    }
+
+    /// 일정 — 넣지 않은 시각(시각 고르기의 시작점일 뿐)은 바뀐 것으로 치지 않는다.
+    static func changed(_ initial: TripMove, hadStart: Bool, _ current: TripMove, hasStart: Bool, calendar: Calendar = .current) -> Bool {
+        func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if trimmed(initial.fromLabel) != trimmed(current.fromLabel) || trimmed(initial.toLabel) != trimmed(current.toLabel) { return true }
+        if initial.minutes != current.minutes || hadStart != hasStart { return true }
+        if hasStart, initial.startAt != current.startAt { return true }
+        // 시각 없이 날짜만 고른 것도 바뀐 것
+        return !calendar.isDate(initial.startAt, inSameDayAs: current.startAt)
     }
 }

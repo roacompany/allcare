@@ -229,6 +229,10 @@ struct DashboardView: View {
         .task(id: tripLoadKey) {
             await loadTrips()
         }
+        // 여행 공간을 닫으면 다시 읽는다(267) — 만들거나 지운 여행이 카드에 바로 보이게.
+        .onChange(of: TravelSpaceRouter.shared.closeCount) { _, _ in
+            Task { await loadTrips() }
+        }
         // 기록이 들어오면 칸이 채워진다 — 저장소를 다시 두드리지 않는다.
         .onChange(of: activityVM.todayActivities) { _, new in
             guard FeatureFlags.dayPlanEnabled else { return }
@@ -380,19 +384,18 @@ struct DashboardView: View {
     @ViewBuilder
     private var tripHomeCardIfNeeded: some View {
         if FeatureFlags.travelEnabled, let trip = tripListVM.nextTrip(today: Date(), calendar: .current) {
-            TripHomeCard(trip: trip)
+            TripHomeCard(trip: trip, childName: babyVM.babies.first { $0.id == trip.babyId }?.name)
         }
     }
 
     /// 여행을 다시 읽는 열쇠(로그인 · 아기) — 수식어 안에 `??` 를 두면 CI(Xcode 26.3)가 body 를 제때 못 푼다(2026-11-08).
-    private var tripLoadKey: String { "\(authVM.currentUserId ?? "")|\(babyVM.selectedBaby?.id ?? "")" }
+    private var tripLoadKey: String { "\(authVM.currentUserId ?? "")|\(babyVM.babies.map(\.id).joined(separator: ","))" }
 
     /// ⚠️ currentUserId 가 없으면 VM 이 읽지 않는다(로그아웃 뒤에도 dataUserId 가 소유자 uid 를 돌려주는 함정).
     private func loadTrips() async {
         guard FeatureFlags.travelEnabled else { return }
         let current = authVM.currentUserId
-        let owner = current.flatMap { babyVM.dataUserId(currentUserId: $0) }
-        await tripListVM.load(currentUserId: current, ownerUserId: owner, babyId: babyVM.selectedBaby?.id)
+        await tripListVM.load(currentUserId: current, babies: TripBabyPath.all(babyVM.babies, currentUserId: current))
     }
 
     // MARK: - Pregnancy Home Card (Additive)

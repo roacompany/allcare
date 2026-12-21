@@ -20,6 +20,8 @@ struct BabyRhythm: Hashable, Sendable {
     let daysWithRecords: Int
     let meat: MeatPresence
     let hasSolids: Bool
+    /// 낮잠 기록은 있는데 시각이 날마다 달라 묶음이 없다 — 「기록 없음」이 아니라 「날마다 달라요」.
+    var napsVary = false
 
     /// 기록 있는 날이 4일 미만이면 「기록이 적어 대략이에요」.
     var isRough: Bool { daysWithRecords < 4 }
@@ -93,6 +95,8 @@ enum BabyRhythmSummary {
                 nights.append(s)
             }
         }
+        // 같은 낮잠이 두 번 적혀도(시드 · 동기화) 한 번으로 — 같은 날 겹치는 잠은 긴 쪽 하나만 남긴다.
+        naps = mergeOverlapping(naps)
         let napBlocks = cluster(naps, denominator: sleepDays.count)
 
         // 밤잠 시작 — 밤마다(18시 이후 = 그날 밤 · 06시 전 = 전날 밤) 1시간 넘게 잔 첫 잠.
@@ -127,7 +131,8 @@ enum BabyRhythmSummary {
         for (feedDay, list) in Dictionary(grouping: feeds, by: { day($0.startTime) }) {
             let from = wakeByDay[feedDay] ?? dayDefaultStartHour * 60
             let to: Int = firstNightSleep[feedDay].map(minuteOfDay) ?? dayDefaultEndHour * 60
-            let starts = list.map { minuteOfDay($0.startTime) }.filter { $0 >= from && $0 < to }.sorted()
+            // 같은 시각 수유는 한 번 — 두 번 적힌 수유가 0분 간격을 만들지 않게.
+            let starts = Set(list.map { minuteOfDay($0.startTime) }).filter { $0 >= from && $0 < to }.sorted()
             for (a, b) in zip(starts, starts.dropFirst()) where b - a <= maxFeedGapMinutes {
                 gaps.append(b - a)
             }
@@ -136,7 +141,11 @@ enum BabyRhythmSummary {
 
         // ── 이유식 — 낮잠과 같은 묶기 규칙 · 고기 낱말 ──
         let solidRecords = inWindow.filter { $0.type == .feedingSolid }
-        let solidSamples = solidRecords.map { Sample(day: day($0.startTime), minute: minuteOfDay($0.startTime), minutes: 0, isCarSeat: false) }
+        // 같은 날 같은 시각 이유식은 한 번 — 두 번 적힌 기록이 묶음을 가르지 않게.
+        var solidSeen = Set<String>()
+        let solidSamples = solidRecords
+            .map { Sample(day: day($0.startTime), minute: minuteOfDay($0.startTime), minutes: 0, isCarSeat: false) }
+            .filter { solidSeen.insert("\($0.day.timeIntervalSince1970)-\($0.minute)").inserted }
         let solidBlocks = cluster(solidSamples, denominator: recordDays.count)
 
         return BabyRhythm(
@@ -148,7 +157,8 @@ enum BabyRhythmSummary {
             carSeatNaps: naps.filter(\.isCarSeat).count,
             daysWithRecords: recordDays.count,
             meat: meatPresence(solidRecords),
-            hasSolids: !solidRecords.isEmpty)
+            hasSolids: !solidRecords.isEmpty,
+            napsVary: !naps.isEmpty && napBlocks.isEmpty)
     }
 
     // MARK: - 내부
@@ -158,6 +168,19 @@ enum BabyRhythmSummary {
         let minute: Int
         let minutes: Int
         let isCarSeat: Bool
+    }
+
+    /// 같은 날 구간이 겹치는 잠은 하나로 친다(긴 쪽). 닿기만 한 잠(앞 끝 = 뒤 시작)은 둘로 둔다.
+    private static func mergeOverlapping(_ samples: [Sample]) -> [Sample] {
+        var out: [Sample] = []
+        for s in samples.sorted(by: { ($0.day, $0.minute) < ($1.day, $1.minute) }) {
+            if let last = out.last, last.day == s.day, s.minute < last.minute + last.minutes {
+                if s.minutes > last.minutes { out[out.count - 1] = s }
+            } else {
+                out.append(s)
+            }
+        }
+        return out
     }
 
     /// 시각 순으로 늘어놓고 묶는다: 앞 것보다 90분 넘게 늦거나 · 같은 날 것이 이미 있거나 · 폭이 2시간을 넘으면 새 묶음.

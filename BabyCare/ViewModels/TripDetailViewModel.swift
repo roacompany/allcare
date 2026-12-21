@@ -15,6 +15,37 @@ final class TripDetailViewModel {
     private(set) var latestWeight: TripGrowthReading?
     /// 이 폰의 알림 켜고 끄기(준비 칸 할 일 아래).
     private(set) var reminderOptions: TripReminderOptions
+    /// 휴대폰 알림이 꺼져 있나 — 준비 칸 알림 상자(266). 준비 칸이 보일 때 · 앱으로 돌아올 때 다시 잰다.
+    private(set) var notificationsDenied = false
+    /// 준비 「짐」 칸 — 최근 7일 기록으로 센 아이 짐(기록을 읽기 전 · 못 읽었으면 nil).
+    /// 여행 날짜를 고치면 「4박 5일」 · 「5일이면」이 바로 따라오게 읽을 때마다 센다.
+    var pack: TripPackSummary? {
+        packSource.map { TripPackSummary.build(activities: $0.activities, window: $0.window, trip: trip, rhythm: rhythm, calendar: calendar) }
+    }
+    private var packSource: (activities: [Activity], window: DateInterval)?
+
+    /// 여행 중 오늘 마지막 수유(모유 · 병수유) — 홈 아이 칸 「다음 수유」.
+    private(set) var lastFeedAt: Date?
+
+    /// 여행 중 홈 맨 위 아이 칸(시안 TB-Home-Trip). 여행 중이 아니거나 기록이 없으면 nil.
+    var childNow: TravelChildNow? {
+        guard isTraveling(on: today) else { return nil }
+        return TravelChildNow.build(rhythm: rhythm, lastFeedAt: lastFeedAt, now: today, calendar: calendar)
+    }
+
+    /// 여행 중인가(오늘이 여행 날짜 안) — 홈이 아이 칸을 맨 위에 둘지 정한다.
+    var isTravelingNow: Bool { isTraveling(on: today) }
+
+    private func isTraveling(on date: Date) -> Bool {
+        guard let start = Trip.date(fromDayKey: trip.startDay, calendar: calendar),
+              let end = Trip.date(fromDayKey: trip.endDay, calendar: calendar) else { return false }
+        let day = calendar.startOfDay(for: date)
+        return day >= start && day <= end
+    }
+
+    func refreshNotificationStatus() async {
+        notificationsDenied = await reminders.notificationsDenied()
+    }
     /// 아기 기록을 못 읽었으면 참 — 「기록이 없다」와 구분해 말한다.
     private(set) var childLoadFailed = false
     /// 다른 보호자가 여행을 지웠으면 참.
@@ -91,6 +122,15 @@ final class TripDetailViewModel {
 
     var today: Date { now() }
 
+    /// 아이가 아플 때(6 가) — 여행 중에만 홈에 낸다.
+    var sickGuide: TripSickGuide? {
+        let now = today
+        guard isTraveling(on: now) else { return nil }
+        let walker = ItineraryWalker(trip: trip, rhythm: nil, routes: [:], calendar: calendar)
+        return TripSickGuide.build(trip: trip, tonight: walker.tonightBooking(Trip.dayKey(now, calendar: calendar)),
+                                   staying: walker.stayBeforeCheckOut(now), today: now, calendar: calendar)
+    }
+
     /// 권장일 순 · 끝난 일은 뒤.
     var tasks: [TripTask] {
         TripTaskOrdering.ordered(rawTasks, states: trip.taskStates)
@@ -105,8 +145,8 @@ final class TripDetailViewModel {
     /// 이 여행에 걸리는 규칙 카드 — 할 일이 있는 규칙 + 일본이면 고기 든 이유식(기록을 안 한 집도 규칙은 보게) + 항공편이 있으면 기내 반입.
     var ruleCards: [TripRuleCard] {
         var keys: [TripRuleKey] = []
-        for task in rawTasks where !keys.contains(task.key) { keys.append(task.key) }
-        if trip.countryCode.uppercased() == "JP" && !keys.contains(.solidsQuarantine) {
+        for key in rawTasks.compactMap(\.key) where !keys.contains(key) { keys.append(key) }
+        if trip.isJapan && !keys.contains(.solidsQuarantine) {
             keys.append(.solidsQuarantine)
         }
         if trip.bookings.contains(where: { $0.kind == .flight }) && !keys.contains(.liquidsOnboard) {
@@ -115,18 +155,43 @@ final class TripDetailViewModel {
         return keys.map(TripRuleCatalog.card)
     }
 
-    /// 출발·도착 공항(편마다) — 정보가 있는 곳만 facility 가 있다.
-    var airports: [(code: String, airline: String?, facility: AirportFacility?)] {
-        var seen = Set<String>()
-        var result: [(code: String, airline: String?, facility: AirportFacility?)] = []
-        for f in trip.bookings where f.kind == .flight {
-            for code in [f.fromAirport, f.toAirport].compactMap({ $0?.uppercased() }) where !code.isEmpty {
-                let key = "\(code)-\(f.airline ?? "")"
-                guard seen.insert(key).inserted else { continue }
-                result.append((code, f.airline, AirportFacilityCatalog.facility(airport: code, airline: f.airline)))
+    /// 일정 줄 「… 수유실 보기」 — 그 편이 쓰는 터미널(편을 못 찾으면 항공사 없이 고른다).
+    func nursing(for stop: Itinerary.AirportStop) -> [AirportTerminalInfo] {
+        let flight = trip.bookings.first { $0.id == stop.bookingId && $0.kind == .flight }
+        let other = stop.arriving ? flight?.fromAirport : flight?.toAirport
+        return AirportFacilityCatalog.terminals(airport: stop.code, other: other, airline: flight?.airline)
+    }
+
+    /// 규칙 칸 「공항 시설 안내」 — 공항마다(처음 나온 차례) 편들이 쓰는 터미널을 모두(같은 터미널은 한 번).
+    var airportGuides: [AirportGuide] {
+        var codes: [String] = []
+        var terminals: [String: [AirportTerminalInfo]] = [:]
+        for (code, list) in flightTerminals {
+            if terminals[code] == nil { codes.append(code) }
+            for t in list where !(terminals[code] ?? []).contains(t) { terminals[code, default: []].append(t) }
+            if terminals[code] == nil { terminals[code] = [] }
+        }
+        return codes.map { AirportGuide(code: $0, terminals: terminals[$0] ?? []) }
+    }
+
+    /// 그 터미널을 쓸 수 있는 편(규칙 칸 상자의 「… 출발 · … 도착」).
+    func flights(at terminal: AirportTerminalInfo) -> [TripBooking] {
+        flightBookings.filter { f in
+            [(f.fromAirport, f.toAirport), (f.toAirport, f.fromAirport)].contains { code, other in
+                guard let code = code?.trimmingCharacters(in: .whitespaces).uppercased(), code == terminal.airportCode else { return false }
+                return AirportFacilityCatalog.terminals(airport: code, other: other, airline: f.airline).contains(terminal)
             }
         }
-        return result
+    }
+
+    /// 편마다 출발 · 도착 공항과 그 편이 쓰는 터미널.
+    private var flightTerminals: [(code: String, terminals: [AirportTerminalInfo])] {
+        flightBookings.flatMap { f in
+            [(f.fromAirport, f.toAirport), (f.toAirport, f.fromAirport)].compactMap { code, other in
+                guard let code = code?.trimmingCharacters(in: .whitespaces).uppercased(), !code.isEmpty else { return nil }
+                return (code, AirportFacilityCatalog.terminals(airport: code, other: other, airline: f.airline))
+            }
+        }
     }
 
     private var rawTasks: [TripTask] {
@@ -155,16 +220,24 @@ final class TripDetailViewModel {
 
     /// 성장 기록(키·체중 각각 가장 최근 값)과 리듬 창의 활동을 읽는다. 활동 조회는 시작 시각만 물으므로 하루 앞부터.
     func loadChild() async {
-        let window = BabyRhythmSummary.window(trip: trip, now: now(), calendar: calendar)
+        let current = now()
+        let window = BabyRhythmSummary.window(trip: trip, now: current, calendar: calendar)
         let from = calendar.date(byAdding: .day, value: -1, to: window.start) ?? window.start
+        // 여행 중이면 오늘 지금까지 읽는다 — 리듬은 창(출발 전 7일)에서만 세고, 오늘 수유는 「다음 수유」에만 쓴다.
+        let traveling = isTraveling(on: current)
+        let to = traveling ? max(window.end, current) : window.end
         do {
             let growth = try await childData.fetchGrowthRecords(userId: ownerUserId, babyId: trip.babyId)
-            let activities = try await childData.fetchActivities(userId: ownerUserId, babyId: trip.babyId, from: from, to: window.end)
+            let activities = try await childData.fetchActivities(userId: ownerUserId, babyId: trip.babyId, from: from, to: to)
+            lastFeedAt = traveling
+                ? activities.filter { ($0.type == .feedingBreast || $0.type == .feedingBottle) && $0.startTime <= current }.map(\.startTime).max()
+                : nil
             let built = BabyRhythmSummary.build(activities: activities, window: window, calendar: calendar)
             let byDate = growth.sorted { $0.date > $1.date }
             latestHeight = byDate.first { $0.height != nil }.flatMap { r in r.height.map { TripGrowthReading(value: $0, measuredOn: r.date) } }
             latestWeight = byDate.first { $0.weight != nil }.flatMap { r in r.weight.map { TripGrowthReading(value: $0, measuredOn: r.date) } }
             rhythm = built.daysWithRecords > 0 ? built : nil
+            packSource = (activities, window)
             child = TripChildContext(birthDate: child.birthDate,
                                      heightCm: byDate.first { $0.height != nil }?.height,
                                      weightKg: byDate.first { $0.weight != nil }?.weight,
@@ -205,6 +278,16 @@ final class TripDetailViewModel {
         }
     }
 
+    /// 여행자 보험 연락처(짐 칸 「여행자 보험」) — 앞뒤 빈칸을 떼고, 비우면 칸을 지운다.
+    func setInsuranceContact(_ text: String) async {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value: String? = trimmed.isEmpty ? nil : trimmed
+        guard value != trip.insuranceContact else { return }
+        await write(apply: { $0.insuranceContact = value }) {
+            try await $0.provider.updateInsuranceContact(value, tripId: $0.trip.id, babyId: $0.trip.babyId, userId: $0.ownerUserId)
+        }
+    }
+
     func setAssignee(_ assignee: TripAssignee, for taskId: String) async {
         guard assignee != .unknown else { return }
         var state = self.state(for: taskId) ?? TripTaskState(taskId: taskId, isDone: false)
@@ -219,6 +302,37 @@ final class TripDetailViewModel {
             if let i = trip.bookings.firstIndex(where: { $0.id == booking.id }) { trip.bookings[i] = booking } else { trip.bookings.append(booking) }
         }) {
             try await $0.provider.saveBooking(booking, tripId: $0.trip.id, babyId: $0.trip.babyId, userId: $0.ownerUserId)
+        }
+    }
+
+    /// 직접 적은 할 일 넣기 · 고치기(시안 TB-Todo-Custom) — 이름은 앞뒤 빈칸을 뗀다.
+    /// 담당은 그 일의 taskStates 에 — 새 일을 「담당 없음」으로 넣으면 상태를 쓰지 않는다.
+    func saveCustomTask(_ task: TripCustomTask, assignee: TripAssignee) async {
+        var task = task
+        task.title = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !task.title.isEmpty, assignee != .unknown else { return }
+        let current = state(for: task.taskId)
+        var changedState: TripTaskState?
+        if current != nil || assignee != .unassigned {
+            var next = current ?? TripTaskState(taskId: task.taskId, isDone: false)
+            next.assignee = assignee
+            changedState = next == current ? nil : next
+        }
+        await write(apply: { trip in
+            if let i = trip.customTasks.firstIndex(where: { $0.id == task.id }) { trip.customTasks[i] = task } else { trip.customTasks.append(task) }
+            if let changedState { trip.setState(changedState) }
+        }) {
+            try await $0.provider.saveCustomTask(task, state: changedState, tripId: $0.trip.id, babyId: $0.trip.babyId, userId: $0.ownerUserId)
+        }
+    }
+
+    /// 직접 적은 할 일 지우기 — 체크 · 담당도 같이.
+    func removeCustomTask(id: String) async {
+        await write(apply: { trip in
+            trip.customTasks.removeAll { $0.id == id }
+            trip.taskStates.removeAll { $0.taskId == "custom-\(id)" }
+        }) {
+            try await $0.provider.deleteCustomTask(id, tripId: $0.trip.id, babyId: $0.trip.babyId, userId: $0.ownerUserId)
         }
     }
 
@@ -240,6 +354,26 @@ final class TripDetailViewModel {
     func removeMove(id: String) async {
         await write(apply: { $0.moves.removeAll { $0.id == id } }) {
             try await $0.provider.deleteMove(id, tripId: $0.trip.id, babyId: $0.trip.babyId, userId: $0.ownerUserId)
+        }
+    }
+
+    /// 넣은 일정(관광 · 식당) 추가·고치기 — 같은 id 면 고친다.
+    func upsertPlan(_ plan: TripPlan) async {
+        var plan = plan
+        plan.name = plan.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !plan.name.isEmpty, plan.kind != .unknown, Trip.isDayKey(plan.day) else { return }
+        let saved = plan
+        await write(apply: { trip in
+            if let i = trip.plans.firstIndex(where: { $0.id == saved.id }) { trip.plans[i] = saved } else { trip.plans.append(saved) }
+            trip.plans.sort(by: TripPlan.inOrder)
+        }) {
+            try await $0.provider.savePlan(saved, tripId: $0.trip.id, babyId: $0.trip.babyId, userId: $0.ownerUserId)
+        }
+    }
+
+    func removePlan(id: String) async {
+        await write(apply: { $0.plans.removeAll { $0.id == id } }) {
+            try await $0.provider.deletePlan(id, tripId: $0.trip.id, babyId: $0.trip.babyId, userId: $0.ownerUserId)
         }
     }
 

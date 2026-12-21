@@ -17,6 +17,8 @@ enum TripRoutePlace {
         Airport(code: "GMP", query: "김포국제공항", names: ["김포"]),
         Airport(code: "PUS", query: "김해국제공항", names: ["김해"]),
         Airport(code: "CJU", query: "제주국제공항", names: ["제주"]),
+        Airport(code: "TAE", query: "대구국제공항", names: ["대구"]),
+        Airport(code: "CJJ", query: "청주국제공항", names: ["청주"]),
         Airport(code: "KIX", query: "関西国際空港", names: ["간사이", "칸사이"]),
         Airport(code: "ITM", query: "大阪国際空港", names: ["이타미"]),
         Airport(code: "UKB", query: "神戸空港", names: ["고베"]),
@@ -85,6 +87,9 @@ enum TripRoutePlace {
         for move in trip.moves {
             if sameName(move.fromLabel, text), let address = nonEmpty(move.fromAddress) { return address }
             if sameName(move.toLabel, text), let address = nonEmpty(move.toAddress) { return address }
+        }
+        for plan in trip.plans where sameName(plan.name, text) {
+            if let address = nonEmpty(plan.address) { return address }
         }
         return nil
     }

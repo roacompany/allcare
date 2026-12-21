@@ -3,6 +3,8 @@ import SwiftUI
 /// 홈 여행 카드 — 다가오는(진행 중인) 여행 하나. 누르면 그 여행으로 여행 공간을 연다(설계 2026-11-05 §1).
 struct TripHomeCard: View {
     let trip: Trip
+    /// 그 여행의 아이 이름(263) — 아이가 둘이면 어느 아이 여행인지.
+    var childName: String?
     private let calendar = Calendar.current
 
     var body: some View {
@@ -22,7 +24,7 @@ struct TripHomeCard: View {
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }
-                Text("\(TripHeaderText.dates(trip, calendar: calendar)) · \(TripHeaderText.status(trip, today: Date(), calendar: calendar))")
+                Text(TripHeaderText.cardLine(trip, childName: childName, today: Date(), calendar: calendar))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()

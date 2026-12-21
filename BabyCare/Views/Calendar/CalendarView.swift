@@ -18,7 +18,7 @@ struct CalendarView: View {
     @State var upcomingSheet: UpcomingSheet?
     @State var showBabySelector = false
 
-    let weekdays = ["월", "화", "수", "목", "금", "토", "일"]
+    let weekdays = CalendarViewModel.weekdayTitles
     let feedingColor = AppColors.feedingColor
     let sleepColor = AppColors.sleepColor
     let diaperColor = AppColors.diaperColor

@@ -7,6 +7,8 @@ struct TripReminder: Hashable, Sendable {
     let fireAt: Date
     let title: String
     let body: String
+    /// 누르면 그 여행의 준비 칸으로(type · tripId · 262).
+    var userInfo: [String: String] = [:]
 }
 
 /// 여행 마감 알림을 거는 쪽 — 뷰모델이 이 면에만 의존한다(테스트는 목으로).
@@ -17,6 +19,8 @@ protocol TripReminderScheduling: AnyObject {
     func cancelTripReminders(tripId: String) async
     /// 모든 여행에서 한 종류(d3 · d1)를 지운다 — 알림 끄기는 이 폰의 모든 여행에 적용된다.
     func cancelTripReminders(kindSuffix: String) async
+    /// 휴대폰 설정에서 이 앱 알림을 껐나(266) — 아직 묻지 않은 것은 꺼진 것이 아니다.
+    func notificationsDenied() async -> Bool
 }
 
 /// 알림 두 가지를 각각 켜고 끄기(준비 칸 · 이 폰에만).
@@ -65,6 +69,7 @@ enum TripReminderPlanner {
     nonisolated static let categoryIdentifier = "TRIP_DEADLINE"
     nonisolated static let threeDaysBeforeSuffix = "d3"
     nonisolated static let dayBeforeSuffix = "d1"
+    nonisolated static let notificationType = "trip_deadline"
 
     static func identifierPrefix(tripId: String) -> String { "trip-\(tripId)-" }
 
@@ -84,7 +89,8 @@ enum TripReminderPlanner {
                           let fire = calendar.date(bySettingHour: fireHour, minute: 0, second: 0, of: day),
                           fire > now else { continue }
                     result.append(TripReminder(identifier: "\(prefix)\(task.id)-\(index)-\(step.suffix)",
-                                               fireAt: fire, title: step.title, body: body))
+                                               fireAt: fire, title: step.title, body: body,
+                                               userInfo: ["type": notificationType, "tripId": trip.id]))
                 }
             }
         }
@@ -102,6 +108,7 @@ extension NotificationService: TripReminderScheduling {
             content.body = reminder.body
             content.sound = .default
             content.categoryIdentifier = TripReminderPlanner.categoryIdentifier
+            content.userInfo = reminder.userInfo
             let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.fireAt)
             let request = UNNotificationRequest(identifier: reminder.identifier, content: content,
                                                 trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
@@ -118,6 +125,10 @@ extension NotificationService: TripReminderScheduling {
         let prefix = TripReminderPlanner.identifierPrefix(tripId: tripId)
         let ids = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
         center.removePendingNotificationRequests(withIdentifiers: ids)
+    }
+
+    func notificationsDenied() async -> Bool {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
     }
 
     func cancelTripReminders(kindSuffix: String) async {

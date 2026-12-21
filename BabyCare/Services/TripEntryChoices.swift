@@ -4,6 +4,15 @@ import Foundation
 /// ⛔ 상대 공항 쪽 시각은 시간표에 없다 — 사람이 고른 것만 넣는다(지어낸 기본값 금지).
 enum TripFlightEntry {
     static let incheon = "ICN"
+    /// 시간표에 없는 편에서 고르는 공항 15곳(시안 TB-Entry-Flight · 결정 5의 15곳과 같다).
+    static let manualAirports = ["ICN", "GMP", "PUS", "CJU", "TAE", "CJJ", "KIX", "ITM", "UKB", "NRT", "HND", "NGO", "FUK", "CTS", "OKA"]
+
+    /// 시간표에 없는 편 — 공항을 골라야 저장한다(266).
+    static func manualProblem(from: String, to: String) -> String? {
+        if from.isEmpty { return "출발 공항을 골라 주세요" }
+        if to.isEmpty { return "도착 공항을 골라 주세요" }
+        return nil
+    }
 
     /// 편명 앞 두 자 = 항공사 코드(「7c1301」 → 「7C」).
     static func airlineCode(_ flightNumber: String) -> String? {
@@ -109,6 +118,17 @@ enum TripEntryChoices {
     }
 
     /// 렌터카 인수 기본 = 가는 편이 내리는 날. ⛔ 날짜만 — 인수 시각은 예약에 적힌 값이라 도착 시각으로 짐작하지 않는다.
+    /// 새 항공편 날짜 기본(260) — 가는 편만 있으면 마지막 날(오는 편) · 아니면 첫날.
+    static func flightDay(in trip: Trip, calendar: Calendar) -> Date? {
+        guard let first = Trip.date(fromDayKey: trip.startDay, calendar: calendar) else { return nil }
+        let flights = trip.bookings.filter { $0.kind == .flight }
+        let home = TripRoutePlace.homeAirports
+        let hasOut = flights.contains { $0.fromAirport.map { home.contains($0.uppercased()) } ?? false }
+        let hasBack = flights.contains { $0.toAirport.map { home.contains($0.uppercased()) } ?? false }
+        guard hasOut, !hasBack else { return first }
+        return Trip.date(fromDayKey: trip.endDay, calendar: calendar) ?? first
+    }
+
     static func rentalPickup(in trip: Trip, calendar: Calendar) -> TripWhen? {
         flights(trip, calendar: calendar).first.flatMap { $0.arrive ?? $0.depart }.map { .day($0.dayKey(calendar)) }
     }

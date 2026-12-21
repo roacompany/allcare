@@ -80,3 +80,25 @@ extension TripDetailViewModel {
         return out
     }
 }
+
+extension TripDetailViewModel {
+    /// 이 휴대폰이 항공편만 읽나 — 사진을 고르기 전에 알린다(261).
+    var captureReadsFlightsOnly: Bool { captureExtractor.reader == .rulesFlightsOnly }
+}
+
+/// Babycare AI로 추가 글(261) — 애플 기능 이름은 화면에 쓰지 않는다.
+enum TripCaptureText {
+    /// 「Babycare AI로 추가」 아래 줄(시안 TB-Entry-Capture).
+    static func subtitle(flightsOnly: Bool) -> String {
+        flightsOnly ? "이 기기에서는 항공편만 읽어요" : "예약확인 이미지를 읽고 정리합니다"
+    }
+
+    /// 하나도 못 찾았을 때 — 항공편만 읽는 휴대폰이면 그 까닭을 같이.
+    static func empty(reader: CaptureReader, failed: Bool) -> String {
+        if failed { return "이미지를 읽지 못했어요" }
+        switch reader {
+        case .rulesFlightsOnly: return "이 기기에서는 항공편만 읽어요. 숙소와 렌터카는 직접 넣어 주세요."
+        case .appleIntelligence: return "예약 정보를 찾지 못했어요. 항공편·숙소·렌터카 추가로 직접 입력해 주세요."
+        }
+    }
+}

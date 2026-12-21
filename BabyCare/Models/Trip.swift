@@ -12,6 +12,9 @@ struct Trip: Identifiable, Codable, Hashable {
     var babyId: String
     /// ISO 3166-1 alpha-2. 첫 판은 "JP" 만 고를 수 있다.
     var countryCode: String
+
+    /// 일본 반입 규칙 · 카시트 안내 · 공항 폐기 안내를 붙일 여행인가 — 판정은 여기 한 곳(254).
+    var isJapan: Bool { countryCode.uppercased() == "JP" }
     var city: String
     /// 여행 첫날·마지막 날 — "yyyy-MM-dd"(그 나라 달력의 날짜).
     var startDay: String
@@ -23,6 +26,12 @@ struct Trip: Identifiable, Codable, Hashable {
     var createdAt: Date
     var updatedAt: Date
     var schemaVersion: Int?
+    /// 여행자 보험 연락처(짐 칸 「여행자 보험」 · 아이가 아플 때) — 사람이 적은 글자 그대로. 없으면 nil.
+    var insuranceContact: String?
+    /// 직접 적은 할 일(9 가) — 완료 · 담당은 taskStates 「custom-{id}」. 저장은 id 를 키로 한 맵.
+    var customTasks: [TripCustomTask] = []
+    /// 넣은 일정 — 관광 · 식당(8 가). 이동은 moves. 저장은 id 를 키로 한 맵.
+    var plans: [TripPlan] = []
 
     init(
         id: String = UUID().uuidString,
@@ -37,7 +46,8 @@ struct Trip: Identifiable, Codable, Hashable {
         createdBy: String? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
-        schemaVersion: Int? = 1
+        schemaVersion: Int? = 1,
+        insuranceContact: String? = nil
     ) {
         self.id = id
         self.babyId = babyId
@@ -52,6 +62,7 @@ struct Trip: Identifiable, Codable, Hashable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.schemaVersion = schemaVersion
+        self.insuranceContact = insuranceContact
     }
 
     // 빠진 배열은 빈 배열로 읽는다 — 앞으로 칸이 늘어도 옛 문서가 버려지지 않게(decodeDocuments 는 실패한 문서를 조용히 버린다).
@@ -70,6 +81,10 @@ struct Trip: Identifiable, Codable, Hashable {
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
         schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion)
+        insuranceContact = try c.decodeIfPresent(String.self, forKey: .insuranceContact)
+        customTasks = Trip.decodeEach(c, .customTasks, as: TripCustomTask.self)
+            .sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+        plans = Trip.decodeEach(c, .plans, as: TripPlan.self).sorted(by: TripPlan.inOrder)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -87,10 +102,17 @@ struct Trip: Identifiable, Codable, Hashable {
         try c.encode(createdAt, forKey: .createdAt)
         try c.encode(updatedAt, forKey: .updatedAt)
         try c.encodeIfPresent(schemaVersion, forKey: .schemaVersion)
+        try c.encodeIfPresent(insuranceContact, forKey: .insuranceContact)
+        if !customTasks.isEmpty {
+            try c.encode(Dictionary(customTasks.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last }), forKey: .customTasks)
+        }
+        if !plans.isEmpty {
+            try c.encode(Dictionary(plans.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last }), forKey: .plans)
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, babyId, countryCode, city, startDay, endDay, bookings, taskStates, moves, createdBy, createdAt, updatedAt, schemaVersion
+        case id, babyId, countryCode, city, startDay, endDay, bookings, taskStates, moves, createdBy, createdAt, updatedAt, schemaVersion, insuranceContact, customTasks, plans
     }
 
     /// 맵(지금 모양)을 읽고, 없으면 배열(초기 모양)도 읽는다. 빠졌으면 빈 배열.
@@ -98,6 +120,19 @@ struct Trip: Identifiable, Codable, Hashable {
         guard c.contains(key) else { return [] }
         if let map = try? c.decode([String: T].self, forKey: key) { return Array(map.values) }
         return try c.decodeIfPresent([T].self, forKey: key) ?? []
+    }
+
+    /// 사람이 넣은 일정 · 할 일 — 하나가 깨져도 나머지는 읽는다(🩸 검토 2026-12-22: 하나 때문에 여행 문서가 통째로 버려졌다).
+    /// 버린 것이 저장으로 지워지지 않는 것은 여행 문서 전체를 쓰는 곳이 만들 때 하나뿐이라서다(나머지는 칸 하나씩 고친다).
+    private static func decodeEach<T: Decodable>(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys, as type: T.Type) -> [T] {
+        guard c.contains(key) else { return [] }
+        if let map = try? c.decode([String: Lenient<T>].self, forKey: key) { return map.values.compactMap(\.value) }
+        return ((try? c.decode([Lenient<T>].self, forKey: key)) ?? []).compactMap(\.value)
+    }
+
+    private struct Lenient<T: Decodable>: Decodable {
+        let value: T?
+        init(from decoder: Decoder) throws { value = try? T(from: decoder) }
     }
 
     /// 여행 첫날부터 마지막 날까지 각 날의 0시. 날짜 키가 깨졌거나 거꾸로면 빈 배열.
@@ -309,6 +344,74 @@ struct TripTaskState: Codable, Hashable {
     /// 체크한 보호자의 Firebase UID.
     var doneBy: String?
     var assignee: TripAssignee?
+}
+
+/// 직접 적은 할 일(9 가 · 시안 TB-Todo-Custom) — 이름 · 하기로 한 날(없을 수 있음).
+struct TripCustomTask: Identifiable, Codable, Hashable, Sendable {
+    var id: String
+    var title: String
+    /// "yyyy-MM-dd" — 없으면 출발 전 주에 놓는다.
+    var day: String?
+    var createdAt: Date
+
+    /// 완료 · 담당을 두는 taskStates 키(영구 계약).
+    var taskId: String { "custom-\(id)" }
+}
+
+/// 넣은 일정 하나 — 관광 · 식당(8 가 · 시안 TB-Plan-Ga). 장소 이름이 줄 제목이다.
+/// 시각은 사람이 「확인」을 눌러 넣었을 때만 있다 — 없으면 일정표에 「미정」(ADR 0001).
+struct TripPlan: Identifiable, Codable, Hashable, Sendable {
+    enum Kind: String, Codable, Hashable, Sendable {
+        case sightseeing
+        case restaurant
+        /// 신버전이 만든 종류를 읽기만 하는 센티넬 — 일정표에 그리지 않고, 저장하면 throw.
+        case unknown
+
+        /// 고를 수 있는 종류(일정 추가 창 종류 칩 · 이동 다음).
+        static let selectable: [Kind] = [.sightseeing, .restaurant]
+
+        var label: String {
+            switch self {
+            case .sightseeing: return "관광"
+            case .restaurant: return "식당"
+            case .unknown: return "일정"
+            }
+        }
+
+        init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Kind(rawValue: raw) ?? .unknown
+        }
+
+        func encode(to encoder: Encoder) throws {
+            guard self != .unknown else {
+                throw EncodingError.invalidValue(self, .init(codingPath: encoder.codingPath,
+                                                             debugDescription: "unknown 일정 종류는 저장하지 않는다"))
+            }
+            var c = encoder.singleValueContainer()
+            try c.encode(rawValue)
+        }
+    }
+
+    var id: String
+    var kind: Kind
+    /// 장소 이름 — 「시험 신사」 · 숙소 칩이면 숙소 이름.
+    var name: String
+    /// 찾아 고른 곳의 주소 — 차 시간을 물을 때 이름 대신 이것을 본다(같은 이름 다른 지역).
+    var address: String?
+    /// "yyyy-MM-dd"(그 나라 달력의 날짜).
+    var day: String
+    /// 시각 — 없으면 시각 미정.
+    var time: Date?
+
+    var when: TripWhen? { TripWhen(at: time, day: day) }
+
+    /// 날짜 → 시각 순(같은 날이면 시각 미정이 뒤) → id.
+    static func inOrder(_ a: TripPlan, _ b: TripPlan) -> Bool {
+        let left = a.day + (a.time.map { String(format: "%012.0f", $0.timeIntervalSince1970) } ?? "~")
+        let right = b.day + (b.time.map { String(format: "%012.0f", $0.timeIntervalSince1970) } ?? "~")
+        return left == right ? a.id < b.id : left < right
+    }
 }
 
 /// 담당 — 계정이 아니라 넷 중에서 고른다(관계 값이 보호자마다 흩어져 있어 계정과 잇지 않는다).

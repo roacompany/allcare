@@ -19,7 +19,16 @@ protocol TripFirestoreProviding: Sendable {
     func saveTaskState(_ state: TripTaskState, tripId: String, babyId: String, userId: String) async throws
     func saveMove(_ move: TripMove, tripId: String, babyId: String, userId: String) async throws
     func deleteMove(_ moveId: String, tripId: String, babyId: String, userId: String) async throws
+    /// 넣은 일정(관광 · 식당) — plans.<id> 칸 하나.
+    func savePlan(_ plan: TripPlan, tripId: String, babyId: String, userId: String) async throws
+    func deletePlan(_ planId: String, tripId: String, babyId: String, userId: String) async throws
     func updateTripInfo(city: String, startDay: String, endDay: String, tripId: String, babyId: String, userId: String) async throws
+    /// 여행자 보험 연락처 — nil 이면 칸을 지운다.
+    func updateInsuranceContact(_ contact: String?, tripId: String, babyId: String, userId: String) async throws
+    /// 직접 적은 할 일 — 일과 (있으면) 그 담당 · 완료를 한 번에 쓴다.
+    func saveCustomTask(_ task: TripCustomTask, state: TripTaskState?, tripId: String, babyId: String, userId: String) async throws
+    /// 직접 적은 할 일 지우기 — 그 일의 담당 · 완료(taskStates)도 같이.
+    func deleteCustomTask(_ customTaskId: String, tripId: String, babyId: String, userId: String) async throws
 }
 
 /// 여행 할 일·하루 일정에 쓰는 아기 기록 — 이미 있는 조회를 그대로 쓴다.
@@ -104,12 +113,40 @@ extension FirestoreService {
         writeFields([FieldPath(["moves", moveId]): FieldValue.delete()], userId: userId, babyId: babyId, tripId: tripId)
     }
 
+    func savePlan(_ plan: TripPlan, tripId: String, babyId: String, userId: String) async throws {
+        let value = try Firestore.Encoder().encode(plan)
+        writeFields([FieldPath(["plans", plan.id]): value], userId: userId, babyId: babyId, tripId: tripId)
+    }
+
+    func deletePlan(_ planId: String, tripId: String, babyId: String, userId: String) async throws {
+        writeFields([FieldPath(["plans", planId]): FieldValue.delete()], userId: userId, babyId: babyId, tripId: tripId)
+    }
+
     func updateTripInfo(city: String, startDay: String, endDay: String, tripId: String, babyId: String, userId: String) async throws {
         writeFields([FieldPath(["city"]): city, FieldPath(["startDay"]): startDay, FieldPath(["endDay"]): endDay],
                     userId: userId, babyId: babyId, tripId: tripId)
     }
 
     /// 칸만 쓴다 + updatedAt. 서버 시각(serverTimestamp)은 쓰지 않는다 — 올라가기 전 로컬 스냅샷에서 비어 문서가 안 읽힌다.
+    func updateInsuranceContact(_ contact: String?, tripId: String, babyId: String, userId: String) async throws {
+        writeFields([FieldPath(["insuranceContact"]): contact.map { $0 as Any } ?? FieldValue.delete()],
+                    userId: userId, babyId: babyId, tripId: tripId)
+    }
+
+    func saveCustomTask(_ task: TripCustomTask, state: TripTaskState?, tripId: String, babyId: String, userId: String) async throws {
+        var fields: [FieldPath: Any] = [FieldPath(["customTasks", task.id]): try Firestore.Encoder().encode(task)]
+        if let state {
+            fields[FieldPath(["taskStates", state.taskId])] = try Firestore.Encoder().encode(state)
+        }
+        writeFields(fields, userId: userId, babyId: babyId, tripId: tripId)
+    }
+
+    func deleteCustomTask(_ customTaskId: String, tripId: String, babyId: String, userId: String) async throws {
+        writeFields([FieldPath(["customTasks", customTaskId]): FieldValue.delete(),
+                     FieldPath(["taskStates", "custom-\(customTaskId)"]): FieldValue.delete()],
+                    userId: userId, babyId: babyId, tripId: tripId)
+    }
+
     private func writeFields(_ fields: [FieldPath: Any], userId: String, babyId: String, tripId: String) {
         var all: [AnyHashable: Any] = [:]
         for (key, value) in fields { all[key] = value }

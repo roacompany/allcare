@@ -110,7 +110,7 @@ struct TravelChildView: View {
 
     private var napLines: [String] {
         guard let rhythm = vm.rhythm else { return ["기록 없음"] }
-        var lines = [TravelChildText.naps(rhythm.naps) ?? "낮잠 기록 없음"]
+        var lines = [TravelChildText.napDetail(rhythm)]
         if rhythm.carSeatNaps > 0 { lines.append("카시트에서 잔 낮잠 \(rhythm.carSeatNaps)번") }
         return lines
     }
