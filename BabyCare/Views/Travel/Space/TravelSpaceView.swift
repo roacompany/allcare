@@ -24,6 +24,8 @@ struct TravelSpaceView: View {
     /// 홈에서 밀어 연 화면(아이).
     @State private var homePath: [TravelHomeRoute] = []
     @State private var showCreate = false
+    /// 만들기 창이 만들 여행의 id — 창을 열 때 정한다(openCreate).
+    @State private var newTripId = UUID().uuidString
     @State private var pendingDelete: Trip?
     @State private var didLoad = false
 
@@ -41,15 +43,17 @@ struct TravelSpaceView: View {
         watching(layout)
             .sheet(isPresented: $showCreate) {
                 TripCreateSheet { city, startDay, endDay in
-                    Task { await create(city: city, startDay: startDay, endDay: endDay) }
+                    let id = newTripId
+                    Task { await create(id: id, city: city, startDay: startDay, endDay: endDay) }
                 }
             }
             .confirmationDialog("이 여행을 삭제할까요?", isPresented: deleteBinding, titleVisibility: .visible, presenting: pendingDelete) { trip in
                 Button("여행 삭제", role: .destructive) {
                     Task { await delete(trip) }
                 }
-            } message: { _ in
-                Text("예약과 체크한 할 일도 함께 삭제돼요. 되돌릴 수 없어요.")
+                Button("취소", role: .cancel) {}
+            } message: { trip in
+                Text(TripDeleteText.trip(trip, calendar: calendar))
             }
     }
 
@@ -100,6 +104,13 @@ struct TravelSpaceView: View {
             guard connected, let model = detail else { return }
             Task { await model.loadRoutes() }
         }
+        .onChange(of: TravelSpaceRouter.shared.tasksTripId, initial: true) { _, _ in
+            openPendingTasks()
+        }
+        .onChange(of: TravelSpaceRouter.shared.isTyping) { _, typing in
+            // 넣는 창에 적던 것이 있는 동안 온 알림 — 창을 닫으면 그때 연다
+            if !typing { openPendingTasks() }
+        }
         .onChange(of: selectedTripId) { _, _ in
             // 여행을 바꾸면 거르기·칸·고른 날·밀어 연 화면을 처음으로(보이지 않는 거르기가 남지 않게 · 검토 11/5).
             assigneeFilter = .all
@@ -121,9 +132,9 @@ struct TravelSpaceView: View {
             NavigationStack(path: $homePath) {
                 // 뿌리 제목 「홈」 — 막대는 숨기지만, 밀어 연 아이 화면의 뒤로 버튼이 「‹ 홈」으로 읽힌다(시안 Child).
                 root(bottomInset: bottomInset, title: "홈") { vm in
-                    TravelHomeView(vm: vm, trips: listVM.trips,
+                    TravelHomeView(vm: vm, trips: listVM.trips, childName: childName,
                                    onSelect: { selectedTripId = $0.id },
-                                   onCreate: { showCreate = true },
+                                   onCreate: openCreate,
                                    onDelete: { pendingDelete = $0 },
                                    onDeleteTrip: { Task { await delete(vm.trip) } },
                                    onShowSchedule: { day in
@@ -131,7 +142,8 @@ struct TravelSpaceView: View {
                                        tab = .plan
                                    },
                                    onShowTasks: { showTasks() },
-                                   onShowChild: { homePath.append(.child) })
+                                   onShowChild: { homePath.append(.child) },
+                                   onShowSick: { homePath.append(.sick) })
                 }
                 .navigationDestination(for: TravelHomeRoute.self) { route in
                     switch route {
@@ -139,6 +151,13 @@ struct TravelSpaceView: View {
                         Group {
                             if let detail {
                                 TravelChildView(vm: detail)
+                            }
+                        }
+                        .travelPushedPage(bottomInset: bottomInset)
+                    case .sick:
+                        Group {
+                            if let detail {
+                                TravelSickView(vm: detail)
                             }
                         }
                         .travelPushedPage(bottomInset: bottomInset)
@@ -176,7 +195,9 @@ struct TravelSpaceView: View {
                                      @ViewBuilder content: @escaping (TripDetailViewModel) -> Content) -> some View {
         Group {
             if let detail {
+                // 여행이 바뀌면 그 여행에 딸린 창(넣는 창 · 규칙 카드)을 닫는다 — 열린 채 남으면 다른 여행에 저장된다.
                 content(detail)
+                    .id(detail.trip.id)
             } else if !didLoad || listVM.isLoading || selectedTripId != nil {
                 // 고른 여행의 뷰모델을 만드는 사이에 「여행 만들기」가 한 번 깜빡이지 않게.
                 ProgressView()
@@ -189,7 +210,7 @@ struct TravelSpaceView: View {
                     Button("다시 시도") { Task { await reload() } }
                 }
             } else {
-                TravelEmptyView(canCreate: babyVM.selectedBaby != nil) { showCreate = true }
+                TravelEmptyView(canCreate: babyVM.selectedBaby != nil, onCreate: openCreate)
             }
         }
         .navigationTitle(title)
@@ -219,7 +240,7 @@ struct TravelSpaceView: View {
 
     private func reload() async {
         let current = authVM.currentUserId
-        await listVM.load(currentUserId: current, ownerUserId: owner(current), babyId: babyVM.selectedBaby?.id)
+        await listVM.load(currentUserId: current, babies: TripBabyPath.all(babyVM.babies, currentUserId: current))
         didLoad = true
         let trips = listVM.trips
         if selectedTripId == nil || !trips.contains(where: { $0.id == selectedTripId }) {
@@ -247,9 +268,24 @@ struct TravelSpaceView: View {
         await child
     }
 
-    private func create(city: String, startDay: String, endDay: String) async {
+    /// 마감 알림을 눌렀다 — 그 여행의 준비 칸 할 일(262). 목록을 아직 안 읽었으면 읽을 때 그 여행을 고른다(initialTripId).
+    /// 넣는 창에 적던 것이 있으면 받아 가지 않는다(TravelSpaceRouter.isTyping) — 여행이 바뀌면 그 창이 닫혀 적던 것이 사라진다.
+    private func openPendingTasks() {
+        guard let id = TravelSpaceRouter.shared.takeTasksTripId() else { return }
+        if listVM.trips.contains(where: { $0.id == id }) { selectedTripId = id }
+        homePath = []
+        showTasks()
+    }
+
+    /// 만들기 창을 열 때 새 여행 id 를 정한다 — 「만들기」를 두 번 눌러도 같은 여행 하나(검토 2026-12-22).
+    private func openCreate() {
+        newTripId = UUID().uuidString
+        showCreate = true
+    }
+
+    private func create(id: String, city: String, startDay: String, endDay: String) async {
         let current = authVM.currentUserId
-        let trip = await listVM.create(city: city, countryCode: "JP", startDay: startDay, endDay: endDay,
+        let trip = await listVM.create(id: id, city: city, countryCode: "JP", startDay: startDay, endDay: endDay,
                                        currentUserId: current, ownerUserId: owner(current), babyId: babyVM.selectedBaby?.id)
         if let trip {
             selectedTripId = trip.id
@@ -266,7 +302,7 @@ struct TravelSpaceView: View {
             detail = nil
         }
         let current = authVM.currentUserId
-        await listVM.delete(trip, currentUserId: current, ownerUserId: owner(current))
+        await listVM.delete(trip, currentUserId: current, ownerUserId: TripBabyPath.owner(of: trip, babies: babyVM.babies, currentUserId: current))
         if wasSelected { await reload() }
     }
 
@@ -277,6 +313,11 @@ struct TravelSpaceView: View {
         tab = .prep
     }
 
+    /// 여행의 아이 이름 — 메뉴 · 삭제 물음(263 · 264).
+    private func childName(_ trip: Trip) -> String? {
+        babyVM.babies.first { $0.id == trip.babyId }?.name
+    }
+
     private var deleteBinding: Binding<Bool> {
         Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })
     }
@@ -285,6 +326,8 @@ struct TravelSpaceView: View {
 /// 홈에서 밀어 여는 화면.
 enum TravelHomeRoute: Hashable {
     case child
+    /// 아이가 아플 때(6 가).
+    case sick
 }
 
 private extension View {

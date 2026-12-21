@@ -74,6 +74,21 @@ final class TripFlightEntryTests: XCTestCase {
                           hour: hhmm.0, minute: hhmm.1, firstDay: "20270428", lastDay: "20270925", weekdays: Set(1...7), direction: direction)
     }
 
+    // 266 — 시간표에 없는 편은 공항을 골라야 저장한다 · 무엇이 빠졌는지 단추 위에
+    func testFlightForm_numberOnlyIsNotEnough() {
+        XCTAssertEqual(TripFlightEntry.manualProblem(from: "", to: ""), "출발 공항을 골라 주세요")
+        XCTAssertEqual(TripFlightEntry.manualProblem(from: "ICN", to: ""), "도착 공항을 골라 주세요")
+        XCTAssertNil(TripFlightEntry.manualProblem(from: "ICN", to: "KIX"))
+    }
+
+    // 시안 Entry-Flight — 고를 수 있는 공항 15곳, 이름으로
+    func testFlightForm_fifteenAirportsByName() {
+        XCTAssertEqual(TripFlightEntry.manualAirports.map { TripEntryChoices.airportName($0) ?? $0 }, [
+            "인천공항", "김포공항", "김해공항", "제주공항", "대구공항", "청주공항", "간사이공항", "이타미공항", "고베공항",
+            "나리타공항", "하네다공항", "주부공항", "후쿠오카공항", "치토세공항", "나하공항"
+        ])
+    }
+
     // 인천에서 뜨는 편 — 항공사·공항·인천 출발 시각을 채우고, 도착 시각은 고른 것만
     func testOutboundFillsIncheonSideAndTakesOnlyChosenArrival() {
         let base = TripBooking(id: "x", kind: .flight)
@@ -115,6 +130,19 @@ final class TripFlightEntryTests: XCTestCase {
 
 final class TripEntryChoicesTests: XCTestCase {
     private let cal = TravelTestClock.cal
+
+    // 260 — 가는 편만 넣은 여행에 새 항공편을 넣으면 마지막 날부터(오는 편이 1일차로 들어가지 않게)
+    func testFlightDay_returnDefaultsToLastDay() {
+        let trip = TravelFixtures.osakaTrip(bookings: [TravelFixtures.outbound()])
+        XCTAssertEqual(TripEntryChoices.flightDay(in: trip, calendar: cal), TravelTestClock.at(2027, 5, 14))
+    }
+
+    func testFlightDay_outboundDefaultsToFirstDay() {
+        XCTAssertEqual(TripEntryChoices.flightDay(in: TravelFixtures.osakaTrip(bookings: []), calendar: cal), TravelTestClock.at(2027, 5, 10))
+        XCTAssertEqual(TripEntryChoices.flightDay(in: TravelFixtures.osakaTrip(bookings: [TravelFixtures.inbound()]), calendar: cal),
+                       TravelTestClock.at(2027, 5, 10), "오는 편만 있으면 가는 편을 넣는다")
+        XCTAssertEqual(TripEntryChoices.flightDay(in: TravelFixtures.osakaTrip(), calendar: cal), TravelTestClock.at(2027, 5, 10), "둘 다 있으면 첫날")
+    }
 
     // 고를 장소 — 그 여행의 공항(편 순서) · 숙소(체크인 순) · 렌터카 장소 · 넣은 이동 장소 · 겹치지 않게
     func testPlacesFromTripInOrderWithoutDuplicates() {
@@ -162,6 +190,30 @@ private final class MockSchedule: FlightScheduleProviding, @unchecked Sendable {
         calls += 1
         if let error { throw error }
         return stored
+    }
+}
+
+/// 255 — 넣는 창을 닫기 전에 물을지(처음 값과 다른가).
+final class TripEntryDraftTests: XCTestCase {
+    func testEntryDraft_changedAfterTyping() {
+        let blank = TripBooking(id: "h9", kind: .hotel, checkIn: .day("2027-05-10"))
+        var typed = blank
+        typed.name = "교토 숙소"
+        XCTAssertTrue(TripEntryDraft.changed(blank, typed))
+        typed.name = "  "
+        XCTAssertFalse(TripEntryDraft.changed(blank, typed), "적었다 지우면 처음과 같다")
+        XCTAssertFalse(TripEntryDraft.changed(blank, blank))
+
+        let move = TripMove(id: "m1", startAt: TravelTestClock.at(2027, 5, 11, 12), minutes: 60, fromLabel: "", toLabel: "")
+        var moved = move
+        moved.startAt = TravelTestClock.at(2027, 5, 11, 13)
+        XCTAssertFalse(TripEntryDraft.changed(move, hadStart: false, moved, hasStart: false), "넣지 않은 시각은 바뀐 것이 아니다")
+        XCTAssertTrue(TripEntryDraft.changed(move, hadStart: false, moved, hasStart: true))
+        moved = move
+        moved.toLabel = "오사카 숙소"
+        XCTAssertTrue(TripEntryDraft.changed(move, hadStart: false, moved, hasStart: false))
+        moved.toLabel = " "
+        XCTAssertFalse(TripEntryDraft.changed(move, hadStart: false, moved, hasStart: false))
     }
 }
 
@@ -236,6 +288,22 @@ final class TravelEntryRenderTests: XCTestCase {
         let move = TripMove(id: "new", startAt: vm.moveStart(on: start) ?? start, minutes: 60, fromLabel: "교토 숙소", toLabel: "아라시야마")
         let moveImage = try render(TripMoveEditSheet(move: move, vm: vm) { _ in }, height: 852)
         try moveImage.pngData()?.write(to: URL(fileURLWithPath: "\(dir)/entry_move_after.png"))
+        // 할 일 적기(시안 TB-Todo-Custom) · 짐 칸 여행자 보험 연락처
+        let custom = try render(TripCustomTaskSheet(target: .new, vm: vm), height: 852)
+        try custom.pngData()?.write(to: URL(fileURLWithPath: "\(dir)/entry_custom_task.png"))
+        let mine = TripCustomTask(id: "c1", title: "유모차 비닐 커버 사기", day: "2027-05-09", createdAt: at(2027, 5, 6))
+        let customEdit = try render(TripCustomTaskSheet(target: .edit(mine), vm: vm), height: 852)
+        try customEdit.pngData()?.write(to: URL(fileURLWithPath: "\(dir)/entry_custom_task_edit.png"))
+        // 일정 추가(시안 TB-Plan-Ga) — 종류 칩이 맨 위 · 관광은 장소 · 날짜 · 시각
+        let addMove = try render(TripMoveEditSheet(move: move, vm: vm, onChoosePlan: { _, _ in }) { _ in }, height: 1000)
+        try addMove.pngData()?.write(to: URL(fileURLWithPath: "\(dir)/entry_schedule_move.png"))
+        var sight = TripPlanForm.newPlan(.sightseeing, day: at(2027, 5, 11), calendar: cal)
+        sight = TripPlanForm.picking(PlaceSearchModel.Pick(name: "시험 신사", address: "교토 시험 주소"), into: sight)
+        sight.time = at(2027, 5, 11, 10, 30)
+        let addPlan = try render(TripPlanEditSheet(plan: sight, vm: vm, onChooseMove: { _, _ in }) { _ in }, height: 1000)
+        try addPlan.pngData()?.write(to: URL(fileURLWithPath: "\(dir)/entry_schedule_plan.png"))
+        let insurance = try render(TripInsuranceContactSheet(contact: nil) { _ in }, height: 852)
+        try insurance.pngData()?.write(to: URL(fileURLWithPath: "\(dir)/entry_insurance.png"))
         XCTAssertGreaterThan(flight.size.height, 0)
     }
 }

@@ -22,6 +22,26 @@ struct TripFlightEntrySheet: View {
     @State private var arriveTime: Date
     @State private var hasArrival: Bool
     private let isNewBooking: Bool
+    /// 예약 칸에서 연 저장된 항공편 — 내용 끝 빨간 「예약 삭제」(259).
+    private let canDelete: Bool
+    /// 연 때의 값 — 다르면 닫기 전에 묻는다(255).
+    private let initial: Snapshot
+
+    /// 사람이 넣는 값만(찾은 결과는 편명 · 날짜에서 나온다).
+    private struct Snapshot: Equatable {
+        var number: String
+        var day: Date
+        var from: String
+        var to: String
+        var depart: Date?
+        var arrive: Date?
+        var other: Date?
+    }
+
+    private var snapshot: Snapshot {
+        Snapshot(number: number.trimmingCharacters(in: .whitespaces).uppercased(), day: day, from: fromCode, to: toCode,
+                 depart: hasDeparture ? departTime : nil, arrive: hasArrival ? arriveTime : nil, other: hasOtherTime ? otherTime : nil)
+    }
 
     enum Lookup: Equatable {
         case idle
@@ -29,22 +49,22 @@ struct TripFlightEntrySheet: View {
         case result(FlightLookupResult)
     }
 
-    /// 자주 쓰는 공항 — 여행에 나온 공항이 먼저 온다.
-    private static let commonAirports = ["ICN", "GMP", "PUS", "CJU", "KIX", "ITM", "NRT", "HND", "NGO", "FUK", "CTS", "OKA"]
-
     /// isNew = nil 이면 저장된 예약인지로 정한다 · false 면 받은 값을 그대로 쓴다(Babycare AI 결과 수정).
     init(booking: TripBooking, vm: TripDetailViewModel, isNew: Bool? = nil, onSave: @escaping (TripBooking) -> Void) {
         self.vm = vm
         self.onSave = onSave
         let cal = vm.calendar
+        canDelete = isNew == nil && vm.hasBooking(id: booking.id)
         let isNew = isNew ?? !vm.hasBooking(id: booking.id)
         isNewBooking = isNew
         let firstDay = vm.days.first ?? cal.startOfDay(for: vm.today)
+        // 새 항공편 — 가는 편만 있으면 마지막 날부터(260)
+        let newDay = TripEntryChoices.flightDay(in: vm.trip, calendar: cal) ?? firstDay
         let inbound = booking.toAirport?.uppercased() == TripFlightEntry.incheon
         // CI(Xcode 26.3) 대비 — 삼항·?? 가 겹친 한 줄을 타입 적은 중간값으로 나눈다(값 같음 · 2026-11-08).
         let preferred: TripWhen? = inbound ? booking.arrive : booking.depart
         let known: TripWhen? = preferred ?? booking.depart ?? booking.arrive
-        let anchor: Date = isNew ? firstDay : (known?.startOfDay(cal) ?? firstDay)
+        let anchor: Date = isNew ? newDay : (known?.startOfDay(cal) ?? firstDay)
         let otherSide: TripWhen? = inbound ? booking.depart : booking.arrive
         let other: Date? = isNew ? nil : otherSide?.time
         // 시각 고르기 창이 처음 보여 주는 값 — 창에서 「확인」을 눌러야 들어간다.
@@ -60,6 +80,11 @@ struct TripFlightEntrySheet: View {
         _hasDeparture = State(initialValue: !isNew && booking.depart?.time != nil)
         _arriveTime = State(initialValue: isNew ? pickerStart : (booking.arrive?.time ?? pickerStart))
         _hasArrival = State(initialValue: !isNew && booking.arrive?.time != nil)
+        let departStart: Date? = isNew ? nil : booking.depart?.time
+        let arriveStart: Date? = isNew ? nil : booking.arrive?.time
+        initial = Snapshot(number: (booking.flightNumber ?? "").trimmingCharacters(in: .whitespaces).uppercased(), day: anchor,
+                           from: booking.fromAirport ?? "", to: booking.toAirport ?? "",
+                           depart: departStart, arrive: arriveStart, other: other)
     }
 
     private var cal: Calendar { vm.calendar }
@@ -104,15 +129,16 @@ struct TripFlightEntrySheet: View {
     }
 
     private var problem: String? {
-        guard normalized != nil else { return number.isEmpty ? nil : "편명을 입력해 주세요 (예: KE725)" }
+        guard normalized != nil else { return "편명을 입력해 주세요 (예: KE725)" }
         if lookup == .loading || lookup == .idle { return nil }
+        if showsManual, let missing = TripFlightEntry.manualProblem(from: fromCode, to: toCode) { return missing }
         guard let draft else { return nil }
         return TripBookingForm.problem(draft, calendar: cal)
     }
 
     var body: some View {
         TripEntryScaffold(title: isNewBooking ? "항공편 추가" : "항공편 수정", actionTitle: isNewBooking ? "추가" : "저장",
-                          canSubmit: draft != nil && problem == nil, problem: problem) {
+                          canSubmit: draft != nil && problem == nil, problem: problem, isDirty: snapshot != initial) {
             if let draft {
                 onSave(draft)
                 dismiss()
@@ -134,6 +160,12 @@ struct TripFlightEntrySheet: View {
             }
             if showsManual {
                 manualSections
+            }
+            if canDelete, let saved = vm.trip.bookings.first(where: { $0.id == base.id }) {
+                TripEntryDeleteButton(title: "예약 삭제", question: "이 예약을 삭제할까요?", confirmTitle: "삭제",
+                                      message: TripDeleteText.booking(saved, calendar: cal)) {
+                    Task { await vm.removeBooking(id: saved.id) }
+                }
             }
         }
         .task(id: lookupKey) {
@@ -224,12 +256,12 @@ struct TripFlightEntrySheet: View {
         }
     }
 
+    /// 고를 공항 — 15곳은 늘 같은 순서(시안) · 그 밖에 이 여행에 나온 공항은 뒤에.
     private var airportCodes: [String] {
-        var out: [String] = []
+        var out = TripFlightEntry.manualAirports
         for f in vm.flightBookings {
             for code in [f.fromAirport, f.toAirport].compactMap({ $0?.uppercased() }) where !out.contains(code) { out.append(code) }
         }
-        for code in Self.commonAirports where !out.contains(code) { out.append(code) }
         return out
     }
 

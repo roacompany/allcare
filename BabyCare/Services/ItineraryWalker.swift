@@ -4,7 +4,8 @@ import Foundation
 struct ItineraryEvent {
     /// 일의 논리 순서 — 시각이 없는 일이 들어갈 자리를 정한다.
     enum Kind: Int {
-        case checkOut, carReturn, flightDepart, flightArrive, carPickup, move, stayArrive
+        /// plan = 넣은 관광 · 식당 — 시각이 없으면 숙소 도착 앞에 선다.
+        case checkOut, carReturn, flightDepart, flightArrive, carPickup, move, plan, stayArrive
     }
 
     let kind: Kind
@@ -17,6 +18,8 @@ struct ItineraryEvent {
     let endPlace: String?
     /// 줄 순서를 정하는 시각 — 편이 늦어도 예약한 차례는 그대로다.
     var bookedTime: Date?
+    /// 넣은 일정(관광 · 식당).
+    var plan: TripPlan?
 }
 
 /// 시각이 붙은 줄 — 아기 줄과 맞출 때 쓴다.
@@ -39,7 +42,7 @@ struct ItineraryWalk {
     var arrivals: [Date] = []
 }
 
-/// 비행·운전 구간.
+/// 비행·이동 구간.
 struct ItinerarySpan {
     let start: Date
     let end: Date
@@ -56,10 +59,27 @@ struct ItineraryWalker {
     var delays: [String: Int] = [:]
 
     private var hotels: [TripBooking] { trip.bookings.filter { $0.kind == .hotel } }
-    private var isJapan: Bool { trip.countryCode.uppercased() == "JP" }
+    private var isJapan: Bool { trip.isJapan }
 
     /// 체크인 날부터 체크아웃 전날까지.
-    func tonight(_ key: String) -> String? {
+    func tonight(_ key: String) -> String? { tonightBooking(key)?.name }
+
+    /// 홈 「오늘 밤 {숙소}」(272) — 그 숙소에 들어가는 날은 체크인 줄이 있으니 뺀다.
+    func stay(_ key: String) -> Itinerary.Stay? {
+        guard let hotel = tonightBooking(key), hotel.checkIn?.dayKey(calendar) != key else { return nil }
+        let name = hotel.name ?? "숙소"
+        var next: String?
+        if let date = Trip.date(fromDayKey: key, calendar: calendar),
+           let tomorrow = calendar.date(byAdding: .day, value: 1, to: date),
+           let other = tonightBooking(Trip.dayKey(tomorrow, calendar: calendar)), other.id != hotel.id {
+            let otherName = other.name ?? "숙소"
+            next = "내일 \(TripDateText.day(tomorrow, calendar: calendar)) \(otherName)\(KoreanParticle.direction(after: otherName)) 옮겨요"
+        }
+        return Itinerary.Stay(bookingId: hotel.id, name: name, next: next)
+    }
+
+    /// 그날 밤 묵는 숙소 — 체크인 날부터 체크아웃 전날까지(아이가 아플 때 · 가까운 소아과).
+    func tonightBooking(_ key: String) -> TripBooking? {
         hotels.filter { hotel in
             guard let start = hotel.checkIn?.dayKey(calendar) else { return false }
             guard let end = hotel.checkOut?.dayKey(calendar) else { return start == key }
@@ -70,8 +90,16 @@ struct ItineraryWalker {
             let left: String = a.checkIn?.dayKey(calendar) ?? ""
             let right: String = b.checkIn?.dayKey(calendar) ?? ""
             return left < right
-        }?
-        .name
+        }
+    }
+
+    /// 아직 묵고 있는 어젯밤 숙소 — 오늘 체크아웃하고 그 시각 전이면(시각 미정이면 12시 전). 아니면 nil(오늘 밤 숙소를 본다).
+    func stayBeforeCheckOut(_ now: Date) -> TripBooking? {
+        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+              let last = tonightBooking(Trip.dayKey(yesterday, calendar: calendar)),
+              let out = last.checkOut, out.dayKey(calendar) == Trip.dayKey(now, calendar: calendar),
+              let until = out.time ?? calendar.date(bySettingHour: 12, minute: 0, second: 0, of: now) else { return nil }
+        return now < until ? last : nil
     }
 
     /// 그날 여행 줄을 걸어 일정 칸·홈이 읽을 줄을 만든다.
@@ -143,7 +171,7 @@ struct ItineraryWalker {
         switch event.kind {
         case .checkOut: return event.booking?.checkOut?.time
         case .stayArrive: return reach ?? (afterAppointment ? nil : event.booking?.checkIn?.time)
-        case .carReturn, .flightDepart, .flightArrive, .carPickup, .move: return event.time
+        case .carReturn, .flightDepart, .flightArrive, .carPickup, .move, .plan: return event.time
         }
     }
 
@@ -163,16 +191,26 @@ struct ItineraryWalker {
         guard let answer = routes[leg.key] else {
             return (Itinerary.Line(id: id, title: "\(leg.title)까지 이동", detail: "소요 시간 계산 중", lane: .route, route: leg.key), nil, nil, nil)
         }
-        guard case .found(let route) = answer else {
+        let route: RouteEstimate
+        switch answer {
+        case .found(let found):
+            route = found
+        case .notFound:
             return (Itinerary.Line(id: id, title: "\(leg.title)까지 이동", detail: "지도에서 길을 찾지 못했어요", lane: .route, route: leg.key), nil, nil, nil)
+        case .failed:
+            // 시안 TB-Day-Offline — 「계산 중」에 멈춰 보이지 않게
+            return (Itinerary.Line(id: id, title: "\(leg.title)까지", detail: "연결되면 이동 시간을 다시 계산해요", lane: .route, route: leg.key), nil, nil, nil)
         }
-        var line = Itinerary.Line(id: id, title: "\(leg.title)까지 차로 약 \(TripDelayPlanner.durationText(route.minutes)), \(route.source.label)",
+        // 숫자는 차로 간 시간이다 — 전철로 가는 집에도 맞는 척하지 않게 「차로 가면」(258)
+        var line = Itinerary.Line(id: id, title: "\(leg.title)까지 차로 가면 약 \(TripDelayPlanner.durationText(route.minutes)), \(route.source.label)",
                                   lane: .route, route: leg.key)
         if let from = route.fromName, let to = route.toName { line.detail = "지도가 찾은 곳: \(from) → \(to)" }
         let drive = TimeInterval(route.minutes * 60)
         if previous.time != nil, let ready = ready(after: previous, earlier: earlier) {
             let reach = ready.addingTimeInterval(drive)
-            return (line, reach, nil, ItinerarySpan(start: ready, end: reach, isFlight: false))
+            // 관광 · 식당은 머무는 시간을 몰라 언제 차에 타는지 모른다 — 「빨라야」는 맞는 말이지만 아기 줄에 이동 구간은 긋지 않는다.
+            let span = previous.kind == .plan ? nil : ItinerarySpan(start: ready, end: reach, isFlight: false)
+            return (line, reach, nil, span)
         }
         if next.kind == .carReturn, let due = next.time {
             let leave = due.addingTimeInterval(-drive)
@@ -211,7 +249,7 @@ struct ItineraryWalker {
             if let time = event.time, let takeoff = events.first(where: { $0.kind == .flightDepart })?.time, time > takeoff {
                 return "비행기 출발 \(clock(takeoff))보다 늦어요"
             }
-        case .checkOut, .flightDepart, .flightArrive, .move:
+        case .checkOut, .flightDepart, .flightArrive, .move, .plan:
             break
         }
         if let reach, let time = event.time, reach > time {
@@ -229,7 +267,7 @@ struct ItineraryWalker {
         case .flightArrive: return "00:00 도착이 맞나요?"
         case .carPickup: return "00:00 인수가 맞나요?"
         case .carReturn: return "00:00 반납이 맞나요?"
-        case .checkOut, .stayArrive, .move: return nil
+        case .checkOut, .stayArrive, .move, .plan: return nil
         }
     }
 
@@ -282,6 +320,10 @@ struct ItineraryWalker {
         for m in trip.moves where Trip.dayKey(m.startAt, calendar: calendar) == key {
             out.append(ItineraryEvent(kind: .move, booking: nil, move: m, time: m.startAt, startPlace: m.fromLabel, endPlace: m.toLabel))
         }
+        // 모르는 종류(신버전)는 그리지 않는다 — 무엇인지 모르는 줄을 지어내지 않게.
+        for p in trip.plans where p.kind != .unknown && p.when?.dayKey(calendar) == key {
+            out.append(ItineraryEvent(kind: .plan, booking: nil, move: nil, time: p.time, startPlace: p.name, endPlace: p.name, plan: p))
+        }
         return out
     }
 
@@ -293,10 +335,20 @@ struct ItineraryWalker {
             order($0) == order($1) ? $0.kind.rawValue < $1.kind.rawValue : order($0) < order($1)
         }
         for event in events.filter({ $0.time == nil }).sorted(by: { $0.kind.rawValue < $1.kind.rawValue }) {
-            let at = pairIndex(of: event, in: line) ?? line.firstIndex { $0.kind.rawValue > event.kind.rawValue } ?? line.count
+            let at = pairIndex(of: event, in: line) ?? homewardIndex(of: event, in: line)
+                ?? line.firstIndex { $0.kind.rawValue > event.kind.rawValue } ?? line.count
             line.insert(event, at: at)
         }
         return line
+    }
+
+    /// 귀국 날의 시각 없는 일정 — 체크아웃 뒤, 차를 돌려주기 전, 귀국 편 앞(🩸 검토 2026-12-22: 인천 도착 뒤에 섰다).
+    private func homewardIndex(of event: ItineraryEvent, in line: [ItineraryEvent]) -> Int? {
+        guard event.kind == .plan,
+              let home = line.firstIndex(where: { $0.kind == .flightDepart && isHome($0.booking?.toAirport) }) else { return nil }
+        let afterCheckOut = line.lastIndex { $0.kind == .checkOut }.map { $0 + 1 } ?? 0
+        let car = line.firstIndex { $0.kind == .carReturn } ?? home
+        return min(max(afterCheckOut, min(car, home)), home)
     }
 
     /// 시각 없는 편의 자리 — 같은 편의 짝 바로 옆.
@@ -307,7 +359,7 @@ struct ItineraryWalker {
         switch event.kind {
         case .flightArrive: return index(.flightDepart).map { $0 + 1 }
         case .flightDepart: return index(.flightArrive)
-        case .checkOut, .carReturn, .carPickup, .move, .stayArrive: return nil
+        case .checkOut, .carReturn, .carPickup, .move, .plan, .stayArrive: return nil
         }
     }
 
@@ -340,21 +392,22 @@ struct ItineraryWalker {
     // MARK: - 글자
 
     private func line(for event: ItineraryEvent, reach: Date?, afterAppointment: Bool) -> Itinerary.Line {
-        let id = "\(event.kind)-\(event.booking?.id ?? event.move?.id ?? "")"
+        let id = "\(event.kind)-\(event.booking?.id ?? event.move?.id ?? event.plan?.id ?? "")"
         let target = event.booking.map { Itinerary.Line.Target.booking($0.id) } ?? event.move.map { .move($0.id) }
+            ?? event.plan.map { .plan($0.id) }
         let b = event.booking
-        func plain(_ title: String, _ detail: String? = nil, airportCode: String? = nil) -> Itinerary.Line {
+        func plain(_ title: String, _ detail: String? = nil, airport: Itinerary.AirportStop? = nil) -> Itinerary.Line {
             Itinerary.Line(id: id, clock: event.time.map(clock) ?? Itinerary.openClock, title: title, detail: detail, needsTime: event.time == nil,
-                           target: target, airportCode: airportCode)
+                           target: target, airport: airport)
         }
         switch event.kind {
         case .flightDepart:
             let number = b?.flightNumber ?? "항공편"
             let title = airportName(b?.fromAirport).map { "\($0) 출발 \(number)" } ?? "\(number) 출발"
-            return plain(title, b.map(arrivalText), airportCode: b?.fromAirport)
+            return plain(title, b.map(arrivalText), airport: b.flatMap { .of($0, $0.fromAirport, arriving: false) })
         case .flightArrive:
             guard let name = airportName(b?.toAirport) else { return plain("\(b?.flightNumber ?? "항공편") 도착") }
-            if isHome(b?.toAirport) { return plain("\(name) 도착", b?.flightNumber, airportCode: b?.toAirport) }
+            if isHome(b?.toAirport) { return plain("\(name) 도착", b?.flightNumber, airport: b.flatMap { .of($0, $0.toAirport, arriving: true) }) }
             guard isJapan else { return plain("\(name) 도착, 입국", b?.flightNumber) }
             var line = plain("\(name) 도착, 입국", "고기 든 음식이 남았으면 자진폐기함에")
             line.rule = .solidsQuarantine
@@ -365,6 +418,8 @@ struct ItineraryWalker {
             return plain("렌터카 반납", b?.returnPlace)
         case .move:
             return plain("\(event.startPlace ?? "") → \(event.endPlace ?? "")", event.move.map { "약 \(TripDelayPlanner.durationText($0.minutes))" })
+        case .plan:
+            return plain(event.plan?.name ?? "일정", event.plan?.kind.label)
         case .checkOut:
             let name = b?.name ?? "숙소"
             guard let due = b?.checkOut?.time else {

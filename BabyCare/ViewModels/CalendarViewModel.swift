@@ -121,7 +121,7 @@ final class CalendarViewModel: UserScoped {
         let calendar = Calendar.current
         let components = calendar.dateComponents([.year, .month], from: currentMonth)
         guard let firstDay = calendar.date(from: components) else { return 0 }
-        return (calendar.component(.weekday, from: firstDay) + 5) % 7 // Mon = 0
+        return calendar.component(.weekday, from: firstDay) - 1 // Sun = 0(62 나)
     }
 
     var monthTitle: String {
@@ -134,15 +134,20 @@ final class CalendarViewModel: UserScoped {
 
     // MARK: - Week Computed (주 단위 표시용)
 
-    /// currentMonth 기준 주의 시작일 (월요일)
-    var currentWeekStart: Date {
+    /// 요일 줄 — 한 주는 일요일부터(62 나 · 여행 달력과 같다).
+    nonisolated static let weekdayTitles = ["일", "월", "화", "수", "목", "금", "토"]
+
+    /// currentMonth 기준 주의 시작일 (일요일 · 62 나)
+    var currentWeekStart: Date { Self.sundayStart(of: currentMonth) }
+
+    /// 그 날이 든 주의 일요일 — 기기 설정(첫 요일)과 상관없이.
+    private static func sundayStart(of date: Date) -> Date {
         let calendar = Calendar.current
-        let weekday = calendar.component(.weekday, from: currentMonth) // 1=일, 2=월
-        let daysFromMonday = (weekday + 5) % 7 // 월=0, 일=6
-        return calendar.date(byAdding: .day, value: -daysFromMonday, to: calendar.startOfDay(for: currentMonth)) ?? currentMonth
+        let daysFromSunday = calendar.component(.weekday, from: date) - 1 // 1=일 → 0
+        return calendar.date(byAdding: .day, value: -daysFromSunday, to: calendar.startOfDay(for: date)) ?? date
     }
 
-    /// 현재 주 7일 (월~일)
+    /// 현재 주 7일 (일~토)
     var daysInWeek: [Date] {
         let calendar = Calendar.current
         let start = currentWeekStart
@@ -163,7 +168,7 @@ final class CalendarViewModel: UserScoped {
     }
 
     var isCurrentWeek: Bool {
-        Calendar.current.isDate(currentWeekStart, equalTo: Date(), toGranularity: .weekOfYear)
+        currentWeekStart == Self.sundayStart(of: Date())
     }
 
     func previousWeek() {

@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// 준비 칸의 두 칸 — 할 일 · 규칙(시안 Trip-Todo · Trip-Rules).
+/// 준비 칸의 세 칸 — 할 일 · 짐 · 규칙(시안 TB-Todo-Before · TB-Pack · Trip-Rules).
 enum TravelPrepSection: String, CaseIterable, Identifiable, Hashable {
-    case tasks, rules
+    case tasks, pack, rules
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .tasks: return "할 일"
+        case .pack: return "짐"
         case .rules: return "규칙"
         }
     }
@@ -20,6 +21,7 @@ struct TravelPrepView: View {
     let vm: TripDetailViewModel
     @Binding var section: TravelPrepSection
     @Binding var filter: TripAssigneeFilter
+    @State private var sheets = TravelSheets()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -29,14 +31,17 @@ struct TravelPrepView: View {
                 TripStatusRows(vm: vm)
                 switch section {
                 case .tasks:
-                    TripTasksSection(vm: vm, filter: $filter)
+                    TripTasksSection(vm: vm, filter: $filter, sheets: $sheets)
                     TripReminderSettings(vm: vm)
+                case .pack:
+                    TripPackSection(vm: vm, sheets: $sheets)
                 case .rules:
-                    TripRulesSection(vm: vm)
+                    TripRulesSection(vm: vm, sheets: $sheets)
                 }
             }
         }
         .background(TravelStyle.page)
+        .travelSheets(vm: vm, state: $sheets)
     }
 }
 
@@ -44,14 +49,55 @@ struct TravelPrepView: View {
 /// 모양 = 옛 가족 칸 그대로: 띠 · 「알림」 16 굵게(높이 32 · 위 12) · 한 줄 높이 52 · 아래 1px 선 · 스위치 primary.
 struct TripReminderSettings: View {
     let vm: TripDetailViewModel
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TravelBandRow()
-        Text("알림")
-            .travelFont(16, .semibold)
-            .foregroundStyle(TravelStyle.ink)
-            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-            .travelRow(top: 12)
+        HStack(alignment: .firstTextBaseline) {
+            Text("알림")
+                .travelFont(16, .semibold)
+                .foregroundStyle(TravelStyle.ink)
+            Spacer(minLength: 8)
+            Text("이 휴대폰에만 와요")
+                .travelFont(13)
+                .foregroundStyle(TravelStyle.sub)
+        }
+        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+        .travelRow(top: 12)
+        .task { await vm.refreshNotificationStatus() }
+        .onChange(of: scenePhase) { _, phase in
+            // 설정에서 알림을 켜고 돌아오면 상자를 거둔다
+            guard phase == .active else { return }
+            Task { await vm.refreshNotificationStatus() }
+        }
+        if vm.notificationsDenied {
+            // 휴대폰 설정에서 이 앱 알림을 껐다 — 스위치는 꺼진 채 흐리게(266 · 시안 TB-Todo-After)
+            HStack(spacing: 12) {
+                Text("휴대폰 알림이 꺼져 있어요")
+                    .travelFont(14)
+                    .travelLineHeight(1.45, size: 14)
+                    .foregroundStyle(TravelStyle.amberInk)
+                Spacer(minLength: 0)
+                Button {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                } label: {
+                    Text("설정 열기")
+                        .travelFont(14, .semibold)
+                        .foregroundStyle(TravelStyle.amberInk)
+                        .padding(.horizontal, 4)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("trip.reminders.openSettings")
+            }
+            .padding(.vertical, 0)
+            .padding(.horizontal, 12)
+            .background(RoundedRectangle(cornerRadius: 8).fill(TravelStyle.amberSoft))
+            .padding(.top, 4)
+            .travelRow()
+        }
         toggle("마감 3일 전", isOn: vm.reminderOptions.threeDaysBefore) { options, value in options.threeDaysBefore = value }
         toggle("마감 전날", isOn: vm.reminderOptions.dayBefore) { options, value in options.dayBefore = value }
         Color.clear
@@ -60,8 +106,9 @@ struct TripReminderSettings: View {
     }
 
     private func toggle(_ title: String, isOn: Bool, apply: @escaping (inout TripReminderOptions, Bool) -> Void) -> some View {
-        Toggle(isOn: Binding(
-            get: { isOn },
+        let denied = vm.notificationsDenied
+        return Toggle(isOn: Binding(
+            get: { isOn && !denied },
             set: { value in
                 var options = vm.reminderOptions
                 apply(&options, value)
@@ -72,6 +119,7 @@ struct TripReminderSettings: View {
                 .foregroundStyle(TravelStyle.ink)
         }
         .tint(TravelStyle.primary)
+        .disabled(denied)
         .frame(minHeight: 52)
         .overlay(alignment: .bottom) { TravelHairline() }
         .travelRow()

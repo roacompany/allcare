@@ -7,6 +7,7 @@ struct TravelPlanView: View {
     @Binding var day: Date?
     var onShowTasks: () -> Void = {}
     @State private var entry = TripEntryState()
+    @State private var sheets = TravelSheets()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,13 +15,15 @@ struct TravelPlanView: View {
             TravelList {
                 TripStatusRows(vm: vm)
                 TripScheduleSection(vm: vm, selection: $day,
-                                    onAddMove: { entry.move = TripEntryDrafts.move(on: $0, vm: vm) },
+                                    onAddMove: { entry.schedule = TripScheduleRequest(day: $0) },
                                     onEdit: edit,
-                                    onShowTasks: onShowTasks)
+                                    onShowTasks: onShowTasks,
+                                    sheets: $sheets)
             }
         }
         .background(TravelStyle.page)
         .tripEntrySheets(vm: vm, state: $entry)
+        .travelSheets(vm: vm, state: $sheets)
     }
 
     /// 일정 줄을 누르면 그 예약·일정을 고친다.
@@ -28,6 +31,7 @@ struct TravelPlanView: View {
         switch target {
         case .booking(let id): entry.booking = vm.trip.bookings.first { $0.id == id }
         case .move(let id): entry.move = vm.trip.moves.first { $0.id == id }
+        case .plan(let id): entry.plan = vm.trip.plans.first { $0.id == id }
         }
     }
 }
@@ -36,6 +40,7 @@ struct TravelPlanView: View {
 struct TravelBookingsView: View {
     let vm: TripDetailViewModel
     @State private var entry = TripEntryState()
+    @State private var sheets = TravelSheets()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -45,12 +50,15 @@ struct TravelBookingsView: View {
                 TripBookingsSection(vm: vm,
                                     onEdit: { entry.booking = $0 },
                                     onEditMove: { entry.move = $0 },
+                                    onEditPlan: { entry.plan = $0 },
                                     onAdd: { entry.booking = TripEntryDrafts.booking($0, vm: vm) },
-                                    onCapture: { entry.capture = TripCaptureRequest(items: $0) })
+                                    onCapture: { entry.capture = TripCaptureRequest(items: $0) },
+                                    sheets: $sheets)
             }
         }
         .background(TravelStyle.page)
         .tripEntrySheets(vm: vm, state: $entry)
+        .travelSheets(vm: vm, state: $sheets)
     }
 }
 

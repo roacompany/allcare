@@ -6,7 +6,10 @@ struct TripTasksSection: View {
     let vm: TripDetailViewModel
     /// 여행 공간에서만 — 담당으로 거르기.
     var filter: Binding<TripAssigneeFilter>?
-    @State private var openedCard: TripTask?
+    /// 줄이 여는 창 — 목록에 단다(TravelSheets · 줄에 달면 그 줄이 그려질 때까지 안 뜬다).
+    var sheets: Binding<TravelSheets> = .constant(TravelSheets())
+    /// 여행 중 「끝낸 할 일 n개」 — 접어 둔다(269 · 시안 TB-Todo-After).
+    @State private var showsDone = false
 
     var body: some View {
         let all = vm.tasks
@@ -32,28 +35,98 @@ struct TripTasksSection: View {
                 .padding(.vertical, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .travelRow()
+            addCustomButton
         } else {
-            let start = Trip.date(fromDayKey: vm.trip.startDay, calendar: vm.calendar) ?? vm.today
-            let groups = TripTaskWeekGroups.build(tasks: tasks, today: vm.today, tripStart: start, calendar: vm.calendar)
-            ForEach(Array(groups.enumerated()), id: \.element.range) { index, group in
+            let list = TripTaskPrepList.build(tasks: tasks, states: vm.trip.taskStates, trip: vm.trip, now: vm.today, calendar: vm.calendar)
+            ForEach(Array(list.groups.enumerated()), id: \.element.range) { index, group in
                 if index > 0 { TravelBandRow() }
-                TravelSectionHeader(title: group.title, trailing: group.range, minHeight: 40)
+                TravelSectionHeader(title: group.title, trailing: group.range, minHeight: list.done.isEmpty ? 40 : 44)
                     .travelRow()
                 ForEach(group.tasks) { task in
-                    TripTaskRow(task: task, state: vm.state(for: task.id), now: vm.today, calendar: vm.calendar,
-                                onToggle: { Task { await vm.toggleDone(task.id) } },
-                                onAssign: { a in Task { await vm.setAssignee(a, for: task.id) } },
-                                onOpen: { openedCard = task })
-                        .travelRow()
+                    row(task)
+                }
+            }
+            addCustomButton
+            if !list.past.isEmpty {
+                if !list.groups.isEmpty { TravelBandRow() }
+                TravelSectionHeader(title: "출발 전에 하지 못했어요", trailing: "홈에서는 뺐어요")
+                    .travelRow()
+                Text("이미 했다면 체크해 두세요.")
+                    .travelFont(13)
+                    .foregroundStyle(TravelStyle.sub)
+                    .padding(.bottom, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .travelRow()
+                ForEach(list.past) { task in
+                    row(task, isPast: true)
+                }
+            }
+            if !list.done.isEmpty {
+                TravelBandRow()
+                Button {
+                    showsDone.toggle()
+                } label: {
+                    HStack {
+                        Text("끝낸 할 일 \(list.done.count)개")
+                            .travelFont(15)
+                            .foregroundStyle(TravelStyle.ink)
+                        Spacer(minLength: 8)
+                        Image(systemName: showsDone ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(TravelStyle.sub)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityValue(showsDone ? "펼침" : "접힘")
+                .travelRow()
+                if showsDone {
+                    ForEach(list.done) { task in
+                        row(task)
+                    }
                 }
             }
             Color.clear
                 .frame(height: 12)
                 .travelRow()
-                .sheet(item: $openedCard) { task in
-                    TripRuleCardSheet(card: TripRuleCatalog.card(task.key), childNote: task.childNote)
-                }
         }
+    }
+
+    /// 「+ 할 일 직접 적기」 — 목록 끝(위 1px 선 · 높이 48 · 파랑 15 굵게).
+    private var addCustomButton: some View {
+        Button {
+            sheets.wrappedValue.customTask = .new
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "plus")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 22)
+                Text("할 일 직접 적기")
+                    .travelFont(15, .semibold)
+            }
+            .foregroundStyle(TravelStyle.primary)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .overlay(alignment: .top) { TravelHairline() }
+        .accessibilityIdentifier("trip.tasks.addCustom")
+        .travelRow()
+    }
+
+    private func row(_ task: TripTask, isPast: Bool = false) -> some View {
+        TripTaskRow(task: task, state: vm.state(for: task.id), now: vm.today, calendar: vm.calendar, isPast: isPast,
+                    onToggle: { Task { await vm.toggleDone(task.id) } },
+                    onAssign: { a in Task { await vm.setAssignee(a, for: task.id) } },
+                    onOpen: {
+                        if task.key == nil {
+                            if let custom = vm.trip.customTasks.first(where: { $0.taskId == task.id }) { sheets.wrappedValue.customTask = .edit(custom) }
+                        } else if let key = task.key {
+                            sheets.wrappedValue.ruleCard = TripRuleCatalog.card(key)
+                        }
+                    })
+            .travelRow()
     }
 
     /// 알약 옆 숫자 — 「전체 13」 · 「담당 없음 4」(안 끝난 일만).
@@ -70,24 +143,30 @@ struct TripTaskRow: View {
     let state: TripTaskState?
     let now: Date
     let calendar: Calendar
+    /// 지난 일(269) — 흐린 제목 · 「…로 지났어요」 한 줄 · D-day 없음.
+    var isPast = false
     let onToggle: () -> Void
     let onAssign: (TripAssignee) -> Void
     let onOpen: () -> Void
 
     private var isDone: Bool { state?.isDone == true }
 
-    /// D-day 에 쓸 마감 — 아직 안 지난 첫 마감, 다 지났으면 마지막 마감.
-    private var focusDeadline: TripDeadline? {
-        task.deadlines.first { TripTaskOrdering.dDay(to: $0.at, now: now, calendar: calendar) >= 0 } ?? task.deadlines.last
-    }
+    /// 안 지난 마감 먼저 · 지난 마감은 뒤에 「가는 편 마감은 지났어요」(시안 TB-Todo-After).
+    private var upcoming: [TripDeadline] { TripTask.upcoming(task.deadlines, now: now) }
+    private var passed: [TripDeadline] { task.deadlines.filter { $0.at < now } }
+
+    /// D-day 에 쓸 마감 — 아직 안 지난 첫 마감(다 지났으면 D-day 없음 · 「…은 지났어요」만).
+    private var focusDeadline: TripDeadline? { upcoming.first }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Button(action: onToggle) {
                 TravelCheckCircle(isOn: isDone)
                     .padding(.top, 1)
+                    .travelHitPadding(horizontal: 11, vertical: 11)
             }
             .buttonStyle(.borderless)
+            .travelHitArea(horizontal: 11, vertical: 11)
             .accessibilityLabel(isDone ? "완료 취소" : "완료로 표시")
 
             VStack(alignment: .leading, spacing: 3) {
@@ -95,26 +174,15 @@ struct TripTaskRow: View {
                     .travelFont(15)
                     .travelLineHeight(1.35, size: 15)
                     .strikethrough(isDone)
-                    .foregroundStyle(isDone ? TravelStyle.sub : TravelStyle.ink)
+                    .foregroundStyle(isDone ? TravelStyle.sub : (isPast ? TravelStyle.muted : TravelStyle.ink))
                 HStack(alignment: .top, spacing: 6) {
                     TravelAssigneeChipMenu(state: state, small: true, onAssign: onAssign)
                     VStack(alignment: .leading, spacing: 2) {
-                        if let detail = task.detail {
-                            Text(detail)
+                        if isPast {
+                            Text(task.pastText(calendar: calendar))
                                 .foregroundStyle(TravelStyle.sub)
-                        }
-                        ForEach(task.deadlines, id: \.self) { d in
-                            Text("\(d.label) 마감 \(d.text(calendar: calendar))")
-                                .foregroundStyle(!isDone && TripTaskOrdering.isUrgent(d.at, now: now, calendar: calendar)
-                                                 ? TravelStyle.red : TravelStyle.sub)
-                        }
-                        ForEach(task.openDeadlines, id: \.self) { leg in
-                            Text("\(leg) 마감: 출발 시각을 넣으면 나와요")
-                                .foregroundStyle(TravelStyle.sub)
-                        }
-                        if let note = task.childNote {
-                            Text(note)
-                                .foregroundStyle(task.childNoteIsAlert ? TravelStyle.red : TravelStyle.sub)
+                        } else {
+                            lines
                         }
                     }
                     .travelFont(13)
@@ -123,7 +191,7 @@ struct TripTaskRow: View {
                 }
             }
             Spacer(minLength: 8)
-            if let d = focusDeadline, !isDone {
+            if let d = focusDeadline, !isDone, !isPast {
                 let n = TripTaskOrdering.dDay(to: d.at, now: now, calendar: calendar)
                 Text(TripDateText.dDayText(n))
                     .travelFont(14, .bold)
@@ -136,6 +204,35 @@ struct TripTaskRow: View {
         .overlay(alignment: .top) { TravelHairline() }
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
+    }
+
+    @ViewBuilder
+    private var lines: some View {
+        if let detail = task.detail {
+            Text(detail)
+                .foregroundStyle(TravelStyle.sub)
+        }
+        ForEach(upcoming, id: \.self) { d in
+            Text(d.line(calendar: calendar))
+                .foregroundStyle(!isDone && TripTaskOrdering.isUrgent(d.at, now: now, calendar: calendar)
+                                 ? TravelStyle.red : TravelStyle.sub)
+        }
+        ForEach(passed, id: \.self) { d in
+            Text(d.passedText)
+                .foregroundStyle(TravelStyle.sub)
+        }
+        if task.showsRecommended, upcoming.isEmpty {
+            Text(TripDateText.recommended(task.recommendedOn, calendar: calendar))
+                .foregroundStyle(TravelStyle.sub)
+        }
+        ForEach(task.openDeadlines, id: \.self) { leg in
+            Text("\(leg) 마감: 출발 시각을 넣으면 나와요")
+                .foregroundStyle(TravelStyle.sub)
+        }
+        if let note = task.childNote {
+            Text(note)
+                .foregroundStyle(task.childNoteIsAlert ? TravelStyle.red : TravelStyle.sub)
+        }
     }
 }
 
@@ -204,7 +301,7 @@ struct TripRuleCardSheet: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         cellText(checked)
                                             .monospacedDigit()
-                                        Text(card.sources.compactMap(\.note).first ?? "출처가 바뀌면 다시 확인하고 날짜를 고쳐요")
+                                        Text("출처가 바뀌면 다시 확인하고 날짜를 고쳐요")
                                             .travelFont(12)
                                             .foregroundStyle(TravelStyle.sub)
                                     }
@@ -284,7 +381,7 @@ struct TripAssigneeChips: View {
                         .monospacedDigit()
                         .foregroundStyle(selected ? TravelStyle.primary : TravelStyle.body)
                         .padding(.horizontal, 12)
-                        .frame(minHeight: 36)
+                        .frame(minHeight: 44)
                         .background(Capsule().fill(TravelStyle.page))
                         .overlay(Capsule().strokeBorder(selected ? TravelStyle.primary : TravelStyle.pillBorder, lineWidth: 1))
                     }

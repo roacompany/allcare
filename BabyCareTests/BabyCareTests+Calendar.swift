@@ -213,3 +213,26 @@ final class CalendarLoadTests: XCTestCase {
         XCTAssertFalse(vm.isLoading)
     }
 }
+
+/// 62 나 — 한 주는 모두 일요일부터(PO 2026-12-21 「10:나」). 주간 리포트 · 여행 할 일 주 묶음은 월요일 그대로.
+@MainActor
+final class CalendarWeekTests: XCTestCase {
+    private func day(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0) -> Date {
+        Calendar.current.date(from: DateComponents(year: y, month: m, day: d, hour: h))!
+    }
+
+    func testCalendarWeek_startsOnSunday() {
+        let vm = CalendarViewModel(activities: MockActivityFirestore(), health: MockHealthFirestore(), todos: MockTodoFirestore())
+        vm.currentMonth = day(2027, 5, 12, 12)  // 수요일
+        XCTAssertEqual(vm.currentWeekStart, day(2027, 5, 9), "그 주 일요일")
+        XCTAssertEqual(vm.daysInWeek.first, day(2027, 5, 9))
+        XCTAssertEqual(vm.daysInWeek.last, day(2027, 5, 15), "토요일까지")
+        vm.currentMonth = day(2027, 5, 9, 10)   // 일요일
+        XCTAssertEqual(vm.currentWeekStart, day(2027, 5, 9))
+        vm.currentMonth = day(2027, 5, 15, 23)  // 토요일
+        XCTAssertEqual(vm.currentWeekStart, day(2027, 5, 9))
+        vm.currentMonth = Date()
+        XCTAssertTrue(vm.isCurrentWeek)
+        XCTAssertEqual(CalendarViewModel.weekdayTitles, ["일", "월", "화", "수", "목", "금", "토"])
+    }
+}

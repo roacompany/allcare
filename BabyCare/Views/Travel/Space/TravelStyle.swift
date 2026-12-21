@@ -4,12 +4,22 @@ import UIKit
 /// 여행 공간 모양 — Dev 시안(캔버스 Dev 페이지 · *.dc.html)의 숫자를 그대로 가져온다(눈금을 새로 정하지 않는다).
 /// 밝은 화면 = 시안 값 · 어두운 화면 = iOS 기본 색(시안에 어두운 판이 없다).
 /// 글자체: 시안은 Pretendard, 앱은 시스템 글꼴(베이비케어 전체와 같게) — 크기·굵기·색·줄 간격은 시안 그대로.
+/// 여행 칸 글자 — 숫자와 단위(「35번」 · 「278번 게이트」 · 「170ml」) 사이에서 줄이 바뀌지 않게 붙인다.
+/// 🩸 2026-12-22 짐 칸 「7일 동안 35 / 번 갈았어요」 · 수유실 「278 / 번 게이트」 — SwiftUI 는 숫자와 한글 사이를 줄 바꿈 자리로 본다.
+enum TravelText {
+    static func keepNumbersWithUnits(_ text: String) -> String {
+        text.replacingOccurrences(of: #"(\d)(?=[가-힣]|ml|mL|cm|kg)"#, with: "$1\u{2060}", options: .regularExpression)
+    }
+}
+
 enum TravelStyle {
     // MARK: 색 — 시안 값(밝게) / iOS 기본(어둡게)
     static let page = dynamic(0xFFFFFF, dark: .systemBackground)
     static let ink = dynamic(0x191F2B, dark: .label)
     static let body = dynamic(0x333D4B, dark: .label)
     static let sub = dynamic(0x6B7684, dark: .secondaryLabel)
+    /// 물음 설명 · 「취소」(시안 TB-Edit-Ask #4E5968).
+    static let muted = dynamic(0x4E5968, dark: .secondaryLabel)
     static let line = dynamic(0xEEF0F3, dark: .separator)
     static let band = dynamic(0xF2F4F6, dark: .secondarySystemBackground)
     static let box = dynamic(0xF7F8FA, dark: .secondarySystemBackground)
@@ -23,6 +33,8 @@ enum TravelStyle {
     /// 빨간 알림 바탕(시안 #FFF4F4) · 「담당 없음」 칩 바탕(#FFF0F0).
     static let redSoft = dynamic(0xFFF4F4, dark: UIColor.systemRed.withAlphaComponent(0.18))
     static let redChip = dynamic(0xFFF0F0, dark: UIColor.systemRed.withAlphaComponent(0.18))
+    /// 빨간 칩 글자(시안 TB-Pack 「고기 든 이유식은 일본 반입 제한」 #C4161C).
+    static let redInk = dynamic(0xC4161C, dark: .systemRed)
     /// 하루 일정 — 아이 상자 #EEF1F5 · 아이 점 테두리 #9AA1AB.
     static let babyBox = dynamic(0xEEF1F5, dark: .tertiarySystemFill)
     static let babyDot = dynamic(0x9AA1AB, dark: .tertiaryLabel)
@@ -39,6 +51,8 @@ enum TravelStyle {
     /// 홈 다음 일정의 아이 칩(시안 Main 「낮잠 14:10과 탑승이 겹쳐요」 — 글 #A15C00 · 바탕 #FFF4E5).
     static let amber = dynamic(0xA15C00, dark: .systemOrange)
     static let amberSoft = dynamic(0xFFF4E5, dark: UIColor.systemOrange.withAlphaComponent(0.18))
+    /// 주황 상자 안 글자(시안 #7A4500 · 알림 꺼짐).
+    static let amberInk = dynamic(0x7A4500, dark: .systemOrange)
 
     // MARK: 칸
     static let gutter: CGFloat = 16
@@ -218,7 +232,20 @@ struct TravelChip: View {
     }
 }
 
-/// 둥근 체크 — 22 · 테두리 1.5 #C9CED6 · 켜지면 바탕 primary + 흰 체크.
+extension View {
+    /// 보이는 크기는 그대로 두고 누르는 자리만 넓힌다(265 · 273) — 투명 여백을 두르고 같은 만큼 되돌려 둘레 자리는 그대로.
+    /// 버튼 바깥에 단다(버튼의 틀 · 누르는 자리 = 넓힌 크기, 둘레에 알리는 크기 = 보이는 크기).
+    func travelHitArea(horizontal: CGFloat = 0, vertical: CGFloat = 0) -> some View {
+        padding(.horizontal, -horizontal).padding(.vertical, -vertical)
+    }
+
+    /// 버튼 라벨 안쪽 — 보이는 것 둘레에 누를 수 있는 투명 여백.
+    func travelHitPadding(horizontal: CGFloat = 0, vertical: CGFloat = 0) -> some View {
+        padding(.horizontal, horizontal).padding(.vertical, vertical).contentShape(Rectangle())
+    }
+}
+
+/// 둥근 체크 — 22 · 테두리 1.5 #8B95A1(빈 동그라미 · 흰 바탕과 약 3:1 · 265) · 켜지면 바탕 primary + 흰 체크.
 struct TravelCheckCircle: View {
     let isOn: Bool
 
@@ -227,7 +254,7 @@ struct TravelCheckCircle: View {
             Circle()
                 .fill(isOn ? TravelStyle.primary : TravelStyle.page)
             Circle()
-                .strokeBorder(isOn ? TravelStyle.primary : TravelStyle.checkBorder, lineWidth: 1.5)
+                .strokeBorder(isOn ? TravelStyle.primary : TravelStyle.faint, lineWidth: 1.5)
             if isOn {
                 Image(systemName: "checkmark")
                     .font(.system(size: 11, weight: .bold))
@@ -261,7 +288,7 @@ struct TravelDashedRail: Shape {
     }
 }
 
-/// 파란 글자 고리(시안 「입국장 1층 수유실 보기 ›」) — 13 primary · 높이 32.
+/// 파란 글자 고리(시안 「입국장 1층 수유실 보기 ›」) — 13 primary · 누르는 높이 44(273).
 struct TravelLinkLabel: View {
     let text: String
     var systemImage = "chevron.right"
@@ -274,7 +301,7 @@ struct TravelLinkLabel: View {
         }
         .travelFont(13)
         .foregroundStyle(TravelStyle.primary)
-        .frame(minHeight: 32)
+        .frame(minHeight: 44)
     }
 }
 
@@ -316,6 +343,10 @@ struct TravelAssigneeChipMenu: View {
     var small = false
     let onAssign: (TripAssignee) -> Void
 
+    /// 보이는 높이(19 · 22)에서 44 까지 · 옆으로 4씩(「엄마」 칩은 폭이 36 남짓 · 검토 2026-12-22).
+    private var hitInset: CGFloat { small ? 12.5 : 11 }
+    private let sideInset: CGFloat = 4
+
     var body: some View {
         Menu {
             ForEach(TripAssignee.selectable, id: \.self) { a in
@@ -332,8 +363,10 @@ struct TravelAssigneeChipMenu: View {
         } label: {
             TravelChip(text: TravelAssigneeChipText.text(state?.assignee),
                        tone: TravelAssigneeChipText.isMissing(state?.assignee) ? .red : .neutral, small: small)
+                .travelHitPadding(horizontal: sideInset, vertical: hitInset)
         }
         .buttonStyle(.borderless)
+        .travelHitArea(horizontal: sideInset, vertical: hitInset)
         .accessibilityLabel("담당 바꾸기, 지금 \(TravelAssigneeChipText.text(state?.assignee))")
     }
 }

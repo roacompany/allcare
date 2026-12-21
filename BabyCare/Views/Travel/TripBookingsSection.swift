@@ -7,14 +7,16 @@ struct TripBookingsSection: View {
     let vm: TripDetailViewModel
     let onEdit: (TripBooking) -> Void
     let onEditMove: (TripMove) -> Void
+    /// 관광 · 식당 줄을 누르면 고친다(8 가).
+    var onEditPlan: (TripPlan) -> Void = { _ in }
     /// 「예약 추가」 칩(항공편 · 숙소 · 렌터카) — 메뉴 대신 보이게(시안 Trip-Bookings).
     var onAdd: (TripBooking.Kind) -> Void = { _ in }
     /// 「Babycare AI로 추가」 — 고른 예약 확인 이미지.
     var onCapture: ([PhotosPickerItem]) -> Void = { _ in }
+    /// 줄이 여는 창 — 목록에 단다(TravelSheets · 줄에 달면 그 줄이 그려질 때까지 안 뜬다).
+    var sheets: Binding<TravelSheets> = .constant(TravelSheets())
 
     @Environment(\.openURL) private var openURL
-    @State private var pendingDelete: TripBooking?
-    @State private var pendingMoveDelete: TripMove?
     @State private var pickerItems: [PhotosPickerItem] = []
 
     private var cal: Calendar { vm.calendar }
@@ -44,30 +46,16 @@ struct TripBookingsSection: View {
                 otherRow(stop)
             }
         }
-        if !vm.trip.moves.isEmpty {
+        let schedule = scheduleItems
+        if !schedule.isEmpty {
             TravelBandRow()
             TravelSectionHeader(title: "일정")
                 .travelRow()
         }
-        ForEach(vm.trip.moves) { m in
-            Button { onEditMove(m) } label: {
-                HStack(alignment: .top, spacing: 12) {
-                    icon("arrow.triangle.turn.up.right.diamond")
-                    VStack(alignment: .leading, spacing: 2) {
-                        title("\(m.fromLabel) → \(m.toLabel)")
-                        line("\(TripDateText.dayTime(m.startAt, calendar: cal)), 약 \(m.minutes)분")
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.vertical, 11)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .top) { TravelHairline() }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .travelRow()
-            .swipeActions(edge: .trailing) {
-                Button(role: .destructive) { pendingMoveDelete = m } label: { Label("삭제", systemImage: "trash") }
+        ForEach(schedule) { item in
+            switch item {
+            case .move(let m): moveRow(m)
+            case .plan(let p): planRow(p)
             }
         }
         Color.clear
@@ -83,7 +71,7 @@ struct TripBookingsSection: View {
                 .travelFont(16, .semibold)
                 .foregroundStyle(TravelStyle.ink)
             PhotosPicker(selection: $pickerItems, maxSelectionCount: 10, matching: .images) {
-                TripCaptureButtonLabel()
+                TripCaptureButtonLabel(flightsOnly: vm.captureReadsFlightsOnly)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("travel.captureAdd")
@@ -100,11 +88,70 @@ struct TripBookingsSection: View {
             onCapture(picked)
             pickerItems = []
         }
-        .confirmationDialog("이 예약을 삭제할까요?", isPresented: bookingDeleteBinding, titleVisibility: .visible, presenting: pendingDelete) { b in
-            Button("삭제", role: .destructive) { Task { await vm.removeBooking(id: b.id) } }
+    }
+
+    // MARK: - 일정(이동 · 관광 · 식당) — 날짜 · 시각 순. 모르는 종류(신버전)는 그리지 않는다.
+
+    private enum ScheduleItem: Identifiable {
+        case move(TripMove)
+        case plan(TripPlan)
+
+        var id: String {
+            switch self {
+            case .move(let m): return "move-\(m.id)"
+            case .plan(let p): return "plan-\(p.id)"
+            }
         }
-        .confirmationDialog("이 일정을 삭제할까요?", isPresented: moveDeleteBinding, titleVisibility: .visible, presenting: pendingMoveDelete) { m in
-            Button("삭제", role: .destructive) { Task { await vm.removeMove(id: m.id) } }
+    }
+
+    private var scheduleItems: [ScheduleItem] {
+        let moves = vm.trip.moves.map { (key: TripWhen.at($0.startAt).sortKey(cal), item: ScheduleItem.move($0)) }
+        let plans = vm.trip.plans.filter { $0.kind != .unknown }
+            .map { (key: $0.when?.sortKey(cal) ?? $0.day, item: ScheduleItem.plan($0)) }
+        return (moves + plans).sorted { $0.key < $1.key }.map(\.item)
+    }
+
+    private func moveRow(_ m: TripMove) -> some View {
+        Button { onEditMove(m) } label: {
+            HStack(alignment: .top, spacing: 12) {
+                icon("arrow.triangle.turn.up.right.diamond")
+                VStack(alignment: .leading, spacing: 2) {
+                    title("\(m.fromLabel) → \(m.toLabel)")
+                    line("\(TripDateText.dayTime(m.startAt, calendar: cal)), 약 \(m.minutes)분")
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) { TravelHairline() }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .travelRow()
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) { sheets.wrappedValue.deleteMove = m } label: { Label("삭제", systemImage: "trash") }
+        }
+    }
+
+    private func planRow(_ p: TripPlan) -> some View {
+        Button { onEditPlan(p) } label: {
+            HStack(alignment: .top, spacing: 12) {
+                icon(p.kind == .restaurant ? "fork.knife" : "camera")
+                VStack(alignment: .leading, spacing: 2) {
+                    title(p.name)
+                    line(TripPlanForm.line(p, calendar: cal))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) { TravelHairline() }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .travelRow()
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) { sheets.wrappedValue.deletePlan = p } label: { Label("삭제", systemImage: "trash") }
         }
     }
 
@@ -193,6 +240,7 @@ struct TripBookingsSection: View {
                 switch stop.kind {
                 case .flight:
                     TripFlightLiveLine(state: vm.flightState(for: b), isIncheon: vm.isIncheonFlight(b), calendar: cal)
+                    nursingLink(stop.airport)
                 case .carPickup:
                     mapLink(b.pickupPlace, label: "렌터카 영업소")
                 case .hotel:
@@ -210,7 +258,7 @@ struct TripBookingsSection: View {
         .onTapGesture { onEdit(b) }
         .travelRow()
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive) { pendingDelete = b } label: { Label("삭제", systemImage: "trash") }
+            Button(role: .destructive) { sheets.wrappedValue.deleteBooking = b } label: { Label("삭제", systemImage: "trash") }
         }
     }
 
@@ -291,7 +339,7 @@ struct TripBookingsSection: View {
         .onTapGesture { onEdit(b) }
         .travelRow()
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive) { pendingDelete = b } label: { Label("삭제", systemImage: "trash") }
+            Button(role: .destructive) { sheets.wrappedValue.deleteBooking = b } label: { Label("삭제", systemImage: "trash") }
         }
     }
 
@@ -311,6 +359,22 @@ struct TripBookingsSection: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { onEdit(b) }
+    }
+
+    /// 「입국장 1층 수유실 보기」(시안 TB-Entry-Capture) — 그 편이 쓰는 터미널 · 자료가 없으면 없음. 제스처로 제 자리만 받는다(아래 🩸).
+    @ViewBuilder
+    private func nursingLink(_ stop: Itinerary.AirportStop?) -> some View {
+        if let stop {
+            let terminals = vm.nursing(for: stop)
+            if let text = AirportFacilityCatalog.linkText(terminals, arriving: stop.arriving) {
+                TravelLinkLabel(text: text)
+                    .contentShape(Rectangle())
+                    .onTapGesture { sheets.wrappedValue.guide = AirportGuide(code: stop.code, terminals: terminals) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(text)
+                    .accessibilityAddTraits(.isButton)
+            }
+        }
     }
 
     @ViewBuilder
@@ -346,13 +410,5 @@ struct TripBookingsSection: View {
             .travelFont(13)
             .foregroundStyle(TravelStyle.sub)
             .monospacedDigit()
-    }
-
-    private var bookingDeleteBinding: Binding<Bool> {
-        Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })
-    }
-
-    private var moveDeleteBinding: Binding<Bool> {
-        Binding(get: { pendingMoveDelete != nil }, set: { if !$0 { pendingMoveDelete = nil } })
     }
 }

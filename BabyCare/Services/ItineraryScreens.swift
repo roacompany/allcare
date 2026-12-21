@@ -12,7 +12,7 @@ extension ItineraryWalker {
         var drive: String?
         for placed in lines {
             guard let event = placed.event else {
-                drive = placed.route.map { "차로 약 \(TripDelayPlanner.durationText($0.minutes)) · \($0.source.label)" }
+                drive = placed.route.map { "차로 가면 약 \(TripDelayPlanner.durationText($0.minutes)) · \($0.source.label)" }
                 continue
             }
             if let line = homeLine(placed, event: event, drive: drive, baby: baby) { out.append(line) }
@@ -50,6 +50,8 @@ extension ItineraryWalker {
         case .stayArrive:
             home.detail = drive ?? line.detail
             if line.caution != nil { home.childNote = baby?.cautionChip() }
+        case .plan:
+            home.childNote = event.time.flatMap { baby?.chip(at: $0) }
         case .checkOut, .carReturn:
             break
         }
@@ -109,13 +111,15 @@ extension ItineraryWalker {
         case .flightArrive:
             let from = "\(airportName(b.fromAirport) ?? "") \(b.depart?.time.map { "\(clock($0)) 출발" } ?? "출발 시각 미정")"
             let title = airportName(b.toAirport).map { "\($0)공항 도착" } ?? "\(b.flightNumber ?? "항공편") 도착"
-            return Itinerary.Stop(kind: .flight, booking: b, clock: line.clock, isOpen: line.isOpen, title: title, details: ["\(leg), \(from)"])
+            return Itinerary.Stop(kind: .flight, booking: b, clock: line.clock, isOpen: line.isOpen, title: title, details: ["\(leg), \(from)"],
+                                  airport: .of(b, b.toAirport, arriving: true))
         case .flightDepart:
             // 밤 비행 — 첫날에 안 내려도 가는 날 줄에 둔다.
             guard let arrive = b.arrive?.time, b.arrive?.dayKey(calendar) != trip.startDay else { return nil }
             let title = airportName(b.fromAirport).map { "\($0)공항 출발" } ?? "\(b.flightNumber ?? "항공편") 출발"
             return Itinerary.Stop(kind: .flight, booking: b, clock: line.clock, isOpen: line.isOpen, title: title,
-                                  details: ["\(leg), \(TripDateText.dayTime(arrive, calendar: calendar)) \(airportName(b.toAirport) ?? "") 도착"])
+                                  details: ["\(leg), \(TripDateText.dayTime(arrive, calendar: calendar)) \(airportName(b.toAirport) ?? "") 도착"],
+                                  airport: .of(b, b.fromAirport, arriving: false))
         case .carPickup:
             let name = [b.company, b.pickupPlace].compactMap { $0 }.joined(separator: ", ")
             return Itinerary.Stop(kind: .carPickup, booking: b, clock: line.clock, isOpen: line.isOpen, title: "렌터카 인수",
@@ -123,7 +127,7 @@ extension ItineraryWalker {
         case .stayArrive:
             return Itinerary.Stop(kind: .hotel, booking: b, clock: line.clock, clockNote: line.clockNote, isOpen: line.isOpen, title: line.title,
                                   details: [line.detail].compactMap { $0 } + freeCancel(b))
-        case .checkOut, .carReturn, .move:
+        case .checkOut, .carReturn, .move, .plan:
             return nil
         }
     }

@@ -10,12 +10,17 @@ struct TripBookingEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: TripBooking
     @State private var search: PlaceSearchModel
+    /// 연 때의 값 — 다르면 닫기 전에 묻는다(255).
+    private let initial: TripBooking
     private let isNewBooking: Bool
+    /// 예약 칸에서 연 저장된 예약 — 내용 끝 빨간 「예약 삭제」(259).
+    private let canDelete: Bool
 
     /// isNew = nil 이면 저장된 예약인지로 정한다 · false 면 받은 값을 그대로 쓴다(Babycare AI 결과 수정 — 기본값을 덮지 않는다).
     init(booking: TripBooking, vm: TripDetailViewModel, isNew: Bool? = nil, onSave: @escaping (TripBooking) -> Void) {
         self.vm = vm
         self.onSave = onSave
+        canDelete = isNew == nil && vm.hasBooking(id: booking.id)
         let isNew = isNew ?? !vm.hasBooking(id: booking.id)
         isNewBooking = isNew
         var b = booking
@@ -25,6 +30,7 @@ struct TripBookingEditSheet: View {
             if let back = vm.rentalReturnDefault { b.carReturn = back }
         }
         _draft = State(initialValue: b)
+        initial = b
         _search = State(initialValue: PlaceSearchModel(lodgingOnly: booking.kind == .hotel))
     }
 
@@ -41,10 +47,11 @@ struct TripBookingEditSheet: View {
         return "\(kind) \(isNewBooking ? "추가" : "수정")"
     }
 
-    private var problem: String? { TripBookingForm.problem(draft, calendar: cal) }
+    private var problem: String? { TripBookingForm.entryProblem(draft, isNew: isNewBooking, calendar: cal) }
 
     var body: some View {
-        TripEntryScaffold(title: title, actionTitle: isNewBooking ? "추가" : "저장", canSubmit: problem == nil, problem: problem) {
+        TripEntryScaffold(title: title, actionTitle: isNewBooking ? "추가" : "저장", canSubmit: problem == nil, problem: problem,
+                          isDirty: TripEntryDraft.changed(initial, draft)) {
             onSave(TripBookingForm.normalized(draft))
             dismiss()
         } content: {
@@ -56,6 +63,12 @@ struct TripBookingEditSheet: View {
                     Text("이 예약은 새 버전 앱에서 수정할 수 있어요.")
                         .travelFont(14)
                         .foregroundStyle(TravelStyle.sub)
+                }
+            }
+            if canDelete, let saved = vm.trip.bookings.first(where: { $0.id == draft.id }) {
+                TripEntryDeleteButton(title: "예약 삭제", question: "이 예약을 삭제할까요?", confirmTitle: "삭제",
+                                      message: TripDeleteText.booking(saved, calendar: cal)) {
+                    Task { await vm.removeBooking(id: saved.id) }
                 }
             }
         }
@@ -131,6 +144,18 @@ struct TripBookingEditSheet: View {
 /// 소요 시간은 두 곳이 정해지면 지도로 바로 채운다(직접 입력 가능).
 struct TripMoveEditSheet: View {
     let vm: TripDetailViewModel
+    /// 새로 넣는 「일정 추가」면 맨 위 종류 칩 — 관광 · 식당을 누르면 일정 창으로 바뀐다(8 가).
+    /// 관광 · 식당으로 바꿀 때 적던 값 — 돌아오면 그대로 이어 적는다(🩸 검토 2026-12-22: 바꾸면 사라졌다).
+    struct Resume {
+        var move: TripMove
+        var hasStart: Bool
+        var minutesTouched: Bool
+        /// 처음과 달라졌나 — 다른 종류 창에서 닫을 때도 묻는다.
+        var isDirty: Bool
+    }
+    var onChoosePlan: ((TripPlan.Kind, Resume) -> Void)?
+    /// 다른 종류(관광 · 식당)에 적던 것이 있나.
+    var otherDirty = false
     let onSave: (TripMove) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -143,25 +168,33 @@ struct TripMoveEditSheet: View {
     @State private var minutesTouched: Bool
     /// 출발 시각을 넣었나 — 앞 일이 없는 날은 비어 있다가 사람이 넣는다(지어내지 않는다).
     @State private var hasStart: Bool
+    /// 연 때의 값 — 다르면 닫기 전에 묻는다(255).
+    private let initial: TripMove
+    private let hadStart: Bool
     private let isNewMove: Bool
-    init(move: TripMove, vm: TripDetailViewModel, onSave: @escaping (TripMove) -> Void) {
+    /// resume = 종류를 바꿨다 돌아왔을 때 적던 값 · move = 처음 값(닫을 때 묻는 기준).
+    init(move: TripMove, vm: TripDetailViewModel, resume: Resume? = nil, otherDirty: Bool = false,
+         onChoosePlan: ((TripPlan.Kind, Resume) -> Void)? = nil, onSave: @escaping (TripMove) -> Void) {
         self.vm = vm
+        self.otherDirty = otherDirty
+        self.onChoosePlan = onChoosePlan
         self.onSave = onSave
         let isNew = !vm.trip.moves.contains { $0.id == move.id }
         isNewMove = isNew
-        _draft = State(initialValue: move)
-        _minutesTouched = State(initialValue: !isNew)
-        _hasStart = State(initialValue: !isNew || vm.moveStart(on: move.startAt) != nil)
+        _draft = State(initialValue: resume?.move ?? move)
+        _minutesTouched = State(initialValue: resume?.minutesTouched ?? !isNew)
+        let started = !isNew || vm.moveStart(on: move.startAt) != nil
+        _hasStart = State(initialValue: resume?.hasStart ?? started)
+        initial = move
+        hadStart = started
     }
 
     private var cal: Calendar { vm.calendar }
 
-    private var canSave: Bool {
-        !draft.fromLabel.trimmingCharacters(in: .whitespaces).isEmpty
-            && !draft.toLabel.trimmingCharacters(in: .whitespaces).isEmpty
-            && draft.minutes > 0
-            && hasStart
-    }
+    /// 「추가」가 흐린 까닭(266) — 없으면 저장할 수 있다.
+    private var problem: String? { TripBookingForm.moveProblem(draft, hasStart: hasStart) }
+
+    private var ownDirty: Bool { TripEntryDraft.changed(initial, hadStart: hadStart, draft, hasStart: hasStart, calendar: cal) }
 
     /// 출발지·도착지 칸 — 칩·직접 입력으로 다른 이름이 되면 그 칸의 주소를 비운다(TripBookingForm).
     private func movePlace(_ end: TripBookingForm.MoveEnd) -> Binding<String> {
@@ -177,10 +210,19 @@ struct TripMoveEditSheet: View {
     }
 
     var body: some View {
-        TripEntryScaffold(title: isNewMove ? "일정 추가" : "일정 수정", actionTitle: isNewMove ? "추가" : "저장", canSubmit: canSave) {
+        TripEntryScaffold(title: isNewMove ? "일정 추가" : "일정 수정", actionTitle: isNewMove ? "추가" : "저장",
+                          canSubmit: problem == nil, problem: problem,
+                          isDirty: otherDirty || ownDirty) {
             onSave(draft)
             dismiss()
         } content: {
+            if let onChoosePlan {
+                TripScheduleKindSection(selected: nil) { kind in
+                    if let kind {
+                        onChoosePlan(kind, Resume(move: draft, hasStart: hasStart, minutesTouched: minutesTouched, isDirty: ownDirty))
+                    }
+                }
+            }
             TripEntrySection(title: "출발지") {
                 TripPlaceField(title: "출발지", text: movePlace(.from), choices: vm.entryPlaces, search: search) { pick in
                     draft = TripBookingForm.pickingMovePlace(pick, at: .from, into: draft)
@@ -216,12 +258,16 @@ struct TripMoveEditSheet: View {
                 }
                 .frame(minHeight: 48)
                 if let route, minutesTouched, rounded(route.minutes) != draft.minutes {
-                    Button("지도 값으로 (\(TripDelayPlanner.durationText(rounded(route.minutes))))") {
+                    Button {
                         draft.minutes = rounded(route.minutes)
                         minutesTouched = false
+                    } label: {
+                        Text("지도 값으로 (\(TripDelayPlanner.durationText(rounded(route.minutes))))")
+                            .travelFont(14)
+                            .foregroundStyle(TravelStyle.primary)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .travelFont(14)
-                    .foregroundStyle(TravelStyle.primary)
                     .buttonStyle(.plain)
                 }
                 if let url = GoogleMapsLink.directions(from: draft.fromLabel, to: draft.toLabel) {

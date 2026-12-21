@@ -14,6 +14,17 @@ enum KoreanParticle {
         hasFinalConsonant(word) ? "을" : "를"
     }
 
+    /// 보조사 — 받침 있으면 "은", 없으면 "는"(「다낭은」 · 「제주는」).
+    static func topic(after word: String) -> String {
+        hasFinalConsonant(word) ? "은" : "는"
+    }
+
+    /// 방향 · 까닭 — 받침이 없거나 ㄹ 받침이면 "로", 그 밖의 받침이면 "으로"(「출발로」 · 「체크인으로」).
+    static func direction(after word: String) -> String {
+        guard hasFinalConsonant(word), let last = lastSyllable(word) else { return "로" }
+        return (last - 0xAC00) % 28 == 8 ? "로" : "으로"
+    }
+
     /// 주격 — 받침 있으면 "이", 없으면 "가".
     static func subject(after word: String) -> String {
         hasFinalConsonant(word) ? "이" : "가"
@@ -23,6 +34,10 @@ enum KoreanParticle {
     /// 받침이 있는 이름은 '이' 를 붙여 부르는 것이 자연스럽다(부르는 말과 같은 규칙).
     static func withName(_ name: String) -> String {
         hasFinalConsonant(name) ? "\(name)이와" : "\(name)와"
+    }
+
+    private static func lastSyllable(_ word: String) -> UInt32? {
+        word.unicodeScalars.reversed().first { (0xAC00...0xD7A3).contains($0.value) }?.value
     }
 
     /// 마지막 한글 음절에 받침이 있나.

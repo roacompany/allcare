@@ -58,7 +58,7 @@ struct TripCaptureSheet: View {
         if let outcome {
             if items.isEmpty {
                 TripEntrySection {
-                    Text(outcome.failed ? "이미지를 읽지 못했어요" : "예약 정보를 찾지 못했어요. 항공편·숙소·렌터카 추가로 직접 입력해 주세요.")
+                    Text(TripCaptureText.empty(reader: outcome.reader, failed: outcome.failed))
                         .travelFont(15)
                         .travelLineHeight(1.5, size: 15)
                         .foregroundStyle(TravelStyle.body)
@@ -122,8 +122,10 @@ struct TripCaptureSheet: View {
             } label: {
                 TravelCheckCircle(isOn: checked)
                     .padding(.top, 1)
+                    .travelHitPadding(horizontal: 11, vertical: 11)
             }
             .buttonStyle(.plain)
+            .travelHitArea(horizontal: 11, vertical: 11)
             .disabled(problem != nil)
             .accessibilityLabel(checked ? "추가 안 함" : "추가")
             VStack(alignment: .leading, spacing: 3) {
@@ -150,11 +152,16 @@ struct TripCaptureSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button("수정") { editing = item }
-                .travelFont(13)
-                .foregroundStyle(TravelStyle.sub)
-                .frame(minHeight: 32)
-                .buttonStyle(.plain)
+            Button {
+                editing = item
+            } label: {
+                Text("수정")
+                    .travelFont(13)
+                    .foregroundStyle(TravelStyle.sub)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
         .padding(.vertical, 12)
     }
@@ -209,6 +216,9 @@ struct TripCaptureSheet: View {
 
 /// Babycare AI로 추가 버튼(시안 Trip-Bookings 「예약 추가」 · PO 판 문구) — 회색 상자 · 흰 사진 칸 · 제목 15 굵게 · 부제 13.
 struct TripCaptureButtonLabel: View {
+    /// 항공편만 읽는 휴대폰 — 아래 줄을 「이 기기에서는 항공편만 읽어요」로(261).
+    var flightsOnly = false
+
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "photo.on.rectangle.angled")
@@ -220,7 +230,7 @@ struct TripCaptureButtonLabel: View {
                 Text("Babycare AI로 추가")
                     .travelFont(15, .semibold)
                     .foregroundStyle(TravelStyle.ink)
-                Text("예약확인 이미지를 읽고 정리합니다")
+                Text(TripCaptureText.subtitle(flightsOnly: flightsOnly))
                     .travelFont(13)
                     .foregroundStyle(TravelStyle.sub)
             }

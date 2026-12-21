@@ -1,5 +1,27 @@
 import Foundation
 
+/// 여행을 읽는 곳 — 아기 하나와 그 아기 기록의 주인.
+struct TripBabyPath: Hashable, Sendable {
+    let babyId: String
+    let ownerUserId: String
+
+    /// 그 여행의 아기 기록 주인 — 고른 아기가 아니라 여행의 아기로 정한다(다른 아이 여행을 지울 때).
+    @MainActor
+    static func owner(of trip: Trip, babies: [Baby], currentUserId: String?) -> String? {
+        guard let currentUserId else { return nil }
+        return babies.first { $0.id == trip.babyId }.flatMap { BabyViewModel.ownerUserId(for: $0, currentUserId: currentUserId) } ?? currentUserId
+    }
+
+    /// 이 사람이 보는 아기 전부 — 공유받은 아기는 주인 경로로.
+    @MainActor
+    static func all(_ babies: [Baby], currentUserId: String?) -> [TripBabyPath] {
+        guard let currentUserId else { return [] }
+        return babies.map { baby in
+            TripBabyPath(babyId: baby.id, ownerUserId: BabyViewModel.ownerUserId(for: baby, currentUserId: currentUserId) ?? currentUserId)
+        }
+    }
+}
+
 /// 여행 목록 — 설정 「여행 준비」와 홈 카드가 쓴다. 화면에 로컬 @State 로 둔다(AppState 에 넣지 않음).
 @MainActor @Observable
 final class TripListViewModel: LoadingStateful {
@@ -34,17 +56,46 @@ final class TripListViewModel: LoadingStateful {
         }
     }
 
+    /// 모든 아이의 여행(263) — 아기마다 주인 경로로 읽어 시작일 순으로 합친다.
+    /// 한 아기만 못 읽으면 읽은 것만 보인다 · 모두 못 읽으면 전처럼 알린다.
+    func load(currentUserId: String?, babies: [TripBabyPath]) async {
+        guard FeatureFlags.travelEnabled, currentUserId != nil, !babies.isEmpty else {
+            trips = []
+            return
+        }
+        await withLoading {
+            var loaded: [Trip] = []
+            var failed = 0
+            for path in babies {
+                do {
+                    loaded += try await provider.fetchTrips(userId: path.ownerUserId, babyId: path.babyId)
+                } catch {
+                    failed += 1
+                    AppLogger.travel.error("여행 불러오기 실패: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+            if failed == babies.count {
+                errorMessage = "여행을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요."
+                return
+            }
+            trips = loaded.sorted { ($0.startDay, $0.id) < ($1.startDay, $1.id) }
+            errorMessage = nil
+        }
+    }
+
     /// 빈 여행을 만든다 — 예약·할 일은 사람이 넣는다(예시를 미리 넣지 않는다).
-    func create(city: String, countryCode: String, startDay: String, endDay: String,
+    func create(id: String = UUID().uuidString, city: String, countryCode: String, startDay: String, endDay: String,
                 currentUserId: String?, ownerUserId: String?, babyId: String?) async -> Trip? {
         guard let currentUserId, let babyId else { return nil }
         let stamp = now()
-        let trip = Trip(babyId: babyId, countryCode: countryCode,
+        let trip = Trip(id: id, babyId: babyId, countryCode: countryCode,
                         city: city.trimmingCharacters(in: .whitespacesAndNewlines),
                         startDay: startDay, endDay: endDay, createdBy: currentUserId,
                         createdAt: stamp, updatedAt: stamp)
         do {
             try await provider.createTrip(trip, userId: ownerUserId ?? currentUserId)
+            // 같은 창에서 두 번 눌러도 하나 — 창이 정한 id 로 덮어쓴다(검토 2026-12-22).
+            trips.removeAll { $0.id == trip.id }
             trips.append(trip)
             trips.sort { $0.startDay < $1.startDay }
             errorMessage = nil

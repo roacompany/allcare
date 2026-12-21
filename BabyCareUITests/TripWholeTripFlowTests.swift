@@ -192,14 +192,14 @@ final class TripWholeTripFlowTests: XCTestCase {
         openDay(app, 1)
         XCTAssertTrue(app.staticTexts["깬 뒤 바로, 이후 약 3시간 50분마다"].waitForExistence(timeout: 8), "아기 줄이 안 나온다")
         assertReadsDown(app, ["깬 뒤 바로, 이후 약 3시간 50분마다", "7일 중 6일, 탑승 시간과 겹쳐요", "인천 출발 KE999", "비행 중이에요",
-                              "간사이 도착, 입국", "렌터카 인수", "교토 숙소까지 차로 약 1시간 36분, 구글지도 기준", "운전 중이에요",
+                              "간사이 도착, 입국", "렌터카 인수", "교토 숙소까지 차로 가면 약 1시간 36분, 구글지도 기준", "이동 중이에요",
                               "교토 숙소 도착", "밤잠 시간과 맞닿아요", "숙소 도착 뒤"], name: "full1")
         app.swipeDown(velocity: .fast)
         app.swipeDown(velocity: .fast)
         app.swipeDown(velocity: .fast)
         openDay(app, 5)
         XCTAssertTrue(app.staticTexts["깬 뒤 바로, 이후 약 3시간 50분마다"].waitForExistence(timeout: 8))
-        assertReadsDown(app, ["오사카 숙소 체크아웃", "간사이공항까지 차로 약 44분, 구글지도 기준", "최근 7일 동안 매일, 운전 시간과 겹쳐요",
+        assertReadsDown(app, ["오사카 숙소 체크아웃", "간사이공항까지 차로 가면 약 44분, 구글지도 기준", "최근 7일 동안 매일, 이동 시간과 겹쳐요",
                               "렌터카 반납", "간사이 출발 KE998", "인천 도착"], name: "full5")
         app.buttons["travel.tab.home"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["밤잠 20:10과 맞닿아요"].waitForExistence(timeout: 8), "홈 아이 칩이 안 맞는다")
@@ -229,7 +229,7 @@ final class TripWholeTripFlowTests: XCTestCase {
 
         openDay(app, 1)
         shot(app, "day1")
-        assertReads(app, ["인천 출발 KE999", "간사이 도착, 입국", "렌터카 인수", "교토 숙소까지 차로 약 1시간 36분, 구글지도 기준", "교토 숙소 도착"])
+        assertReads(app, ["인천 출발 KE999", "간사이 도착, 입국", "렌터카 인수", "교토 숙소까지 차로 가면 약 1시간 36분, 구글지도 기준", "교토 숙소 도착"])
         assertReads(app, ["15:10", "17:00", "18:00", "19:36"])
         XCTAssertTrue(app.staticTexts["빨라야"].exists)
         XCTAssertTrue(app.staticTexts["체크인 15:00~22:00"].exists)
@@ -241,7 +241,7 @@ final class TripWholeTripFlowTests: XCTestCase {
 
         openDay(app, 3)
         shot(app, "day3")
-        assertReads(app, ["교토 숙소 체크아웃", "오사카 숙소까지 차로 약 1시간 6분, 구글지도 기준", "오사카 숙소 체크인"])
+        assertReads(app, ["교토 숙소 체크아웃", "오사카 숙소까지 차로 가면 약 1시간 6분, 구글지도 기준", "오사카 숙소 체크인"])
 
         openDay(app, 4)
         shot(app, "day4")
@@ -249,7 +249,7 @@ final class TripWholeTripFlowTests: XCTestCase {
 
         openDay(app, 5)
         shot(app, "day5_open")
-        assertReads(app, ["오사카 숙소 체크아웃", "간사이공항까지 차로 약 44분, 구글지도 기준", "렌터카 반납", "간사이 출발 KE998", "인천 도착"])
+        assertReads(app, ["오사카 숙소 체크아웃", "간사이공항까지 차로 가면 약 44분, 구글지도 기준", "렌터카 반납", "간사이 출발 KE998", "인천 도착"])
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "미정")).count, 2, "체크아웃·출발 시각이 미정이어야 한다")
         XCTAssertFalse(app.staticTexts["00:00"].exists, "🩸 00:00 이 나오면 안 된다")
 

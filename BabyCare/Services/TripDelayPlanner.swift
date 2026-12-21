@@ -41,7 +41,7 @@ enum TripDelayPlanner {
         let reach = stay?.reach
         if let reach, let route = lines.compactMap(\.route).first {
             items.append(TripDelayImpact(kind: .hotelArrival, title: "\(stay?.event?.booking?.name ?? "숙소") 가는 길",
-                                         detail: "운전 약 \(durationText(route.minutes))(\(route.source.label))이라 빨라야 \(clock(reach, calendar))에 닿아요."))
+                                         detail: "차로 가면 약 \(durationText(route.minutes))(\(route.source.label))이라 빨라야 \(clock(reach, calendar))에 닿아요."))
         }
         if let bedtimeMinute,
            let bed = calendar.date(bySettingHour: bedtimeMinute / 60, minute: bedtimeMinute % 60, second: 0, of: booked) {
