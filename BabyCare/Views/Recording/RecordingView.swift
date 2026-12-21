@@ -30,6 +30,9 @@ struct RecordingView: View {
         if let initialType, initialType.category == .feeding {
             _selectedFeedingType = State(initialValue: initialType)
         }
+        if let initialType, initialType.category == .solid {
+            _selectedMealKind = State(initialValue: initialType)
+        }
         _selectedHealthType = State(initialValue: .init(opening: initialType))
         if let category = initialType?.category ?? initialCategory, CategoryTabBar.tabs.contains(category) {
             _selectedCategory = State(initialValue: category)
@@ -41,6 +44,8 @@ struct RecordingView: View {
 
     // Selected feeding sub-type (defaults to breast)
     @State private var selectedFeedingType: Activity.ActivityType = .feedingBreast
+    /// 이유식 칸의 이유식 · 간식.
+    @State private var selectedMealKind: Activity.ActivityType = .feedingSolid
     @State private var selectedDiaperType: Activity.ActivityType = .diaperWet
     @State private var selectedHealthType: HealthRecordView.HealthType
 
@@ -69,6 +74,7 @@ struct RecordingView: View {
         switch old {
         case .diaper: selectedDiaperType = .diaperWet
         case .health: selectedHealthType = .init(opening: initialType)
+        case .solid: selectedMealKind = .feedingSolid
         case .feeding, .sleep, .pumping, .unknown: break
         }
     }
@@ -290,6 +296,8 @@ struct RecordingView: View {
                             type: selectedFeedingType,
                             onSaved: { handleSaved() }
                         )
+                    case .solid:
+                        MealRecordView(kind: $selectedMealKind, onSaved: { _ in handleSaved() })
                     case .sleep:
                         SleepRecordView(onSaved: { handleSaved() })
                     case .diaper:

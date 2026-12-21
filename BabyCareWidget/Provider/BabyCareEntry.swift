@@ -26,6 +26,14 @@ struct BabyCareEntry: TimelineEntry {
     let growthPercentile: WidgetGrowthPercentile?
     let napPrediction: WidgetNapPrediction?
 
+    /// 홈과 같은 하루 섭취량(「320ml·g」 — 분유 · 모유(병) ml + 이유식 g · 2026-12-21).
+    var todayIntakeText: String? = nil
+
+    /// 위젯에 쓰는 섭취량 — 앱을 새 판으로 연 뒤엔 홈과 같은 글, 그 전엔 ml 만.
+    var intakeText: String? {
+        todayIntakeText ?? (todayTotalMl > 0 ? "\(Int(todayTotalMl))ml" : nil)
+    }
+
     // MARK: - Computed
 
     var isFeedingOverdue: Bool {

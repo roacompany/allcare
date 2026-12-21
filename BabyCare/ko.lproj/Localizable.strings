@@ -236,8 +236,6 @@
 "allergy.list.tab.foodSafety" = "식품 안전";
 
 /* SolidFood — Allergy Auto-Suggest Banner */
-"solid.allergy.banner.title" = "부정적 반응이 기록됩니다. 알레르기로 기록하시겠어요?";
-"solid.allergy.banner.action" = "알레르기 기록하기";
 
 /* Hospital Report — Checklist Severity */
 "hospital.checklist.severity.low" = "낮음";

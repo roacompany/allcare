@@ -204,6 +204,8 @@ enum PDFReportService {
         let summaryItems: [(String, String)] = [
             ("총 수유 횟수", "\(feedings.count)회 (일평균 \(String(format: "%.1f", Double(feedings.count) / Double(totalDays)))회)"),
             ("총 분유량", "\(Int(feedings.filter { $0.isFormulaBottle }.compactMap(\.amount).reduce(0, +)))ml"),
+            // 홈과 같은 섭취량(분유 · 모유(병) ml + 이유식 g · 2026-12-21 결정 ④)
+            ("총 섭취량", intakeText(IntakeTotal.of(ctx.filtered), days: totalDays)),
             ("총 수면 횟수", "\(sleeps.count)회"),
             ("총 수면 시간", String(format: "%.1f시간", sleepTotalHours)),
             ("일평균 수면", String(format: "%.1f시간", sleepTotalHours / Double(totalDays))),
@@ -771,5 +773,10 @@ enum PDFReportService {
         }
         return result
     }
+
+    /// 「1,200ml·g (일평균 400ml·g)」 — 더한 것이 없으면 「0ml」.
+    nonisolated static func intakeText(_ total: IntakeTotal, days: Int) -> String {
+        guard let whole = total.displayText, let daily = total.perDay(days).displayText else { return "0ml" }
+        return "\(whole) (일평균 \(daily))"
+    }
 }
-// swiftlint:enable type_body_length

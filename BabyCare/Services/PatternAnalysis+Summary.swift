@@ -119,8 +119,9 @@ extension PatternAnalysisService {
         if f.breastVsBottleRatio.breast + f.breastVsBottleRatio.bottle > 0 {
             lines.append("- 모유:\(f.breastVsBottleRatio.breast) 분유:\(f.breastVsBottleRatio.bottle)")
         }
-        if f.totalMl > 0 {
-            lines.append("- 수유량: 일평균 \(String(format: "%.0f", f.dailyMlAverage))ml")
+        if let daily = f.dailyIntake.displayText {
+            let parts = f.dailyIntake.solidGrams > 0 ? f.dailyIntake.partsText.map { " (\($0))" } ?? "" : ""
+            lines.append("- 섭취량: 일평균 \(daily)\(parts)")
         }
         if !f.peakHours.isEmpty {
             lines.append("- 피크 시간: \(f.peakHours.map { "\($0)시" }.joined(separator: ", "))")

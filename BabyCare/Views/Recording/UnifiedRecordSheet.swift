@@ -134,9 +134,6 @@ struct UnifiedRecordSheet: View {
                     pumpFeedSection(vm: vm)
                 }
             }
-        case .feedingSolid:
-            SolidFoodSection(accentColor: accent)
-                .padding(.horizontal)
         case .sleep:
             VStack(spacing: 20) {
                 TimerView(type: .sleep, accentColor: accent)

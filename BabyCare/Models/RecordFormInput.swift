@@ -14,7 +14,17 @@ struct RecordFormInput: Equatable {
     var note = ""
     var foodName = ""
     var foodAmount = ""
+    /// 먹은 모습(잘 먹음 · 보통 · 안 먹음) — 알레르기는 `foodAllergy` 로 따로 고른다(둘 다 고를 수 있다 · 2026-12-21).
     var foodReaction: Activity.FoodReaction?
+    // 이유식 · 간식 — 재료마다 g · 영양 (2026-12-21 시안 V3)
+    /// 차린 것 — 만든 이유식 몇 통(이유식).
+    var foodServings: [FoodServing] = []
+    /// 얼마나 먹었나(이유식) — 다 먹음 1 · 조금 남김 0.75 · 반 0.5 · 조금 0.25.
+    var foodEatenShare: Double?
+    /// 알레르기 반응.
+    var foodAllergy = false
+    /// 어느 재료 때문인 것 같나 — nil 은 아직 안 고름, 빈 배열은 「모르겠어요」.
+    var foodAllergyIngredients: [String]?
     var stoolColor: Activity.StoolColor?
     var stoolConsistency: Activity.StoolConsistency?
     var hasRash = false

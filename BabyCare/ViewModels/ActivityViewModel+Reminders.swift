@@ -74,6 +74,7 @@ extension ActivityViewModel {
                 let colorHex: String
                 switch activity.type.category {
                 case .feeding: colorHex = "#FF9FB5"
+                case .solid:   colorHex = "#9FDFBF"   // solidColor asset(light)과 일치
                 case .sleep:   colorHex = "#7B9FE8"
                 case .diaper:  colorHex = "#85C1A3"
                 case .health:  colorHex = "#F4845F"
@@ -106,6 +107,7 @@ extension ActivityViewModel {
             todaySleepMinutes: sleepMinutes,
             todayDiaperCount: todayDiaperCount,
             todayTotalMl: todayTotalMl,
+            todayIntakeText: todayIntake.displayText,
             recentActivities: Array(recent),
             lastSleepDuration: sleepDurationText,
             nextFeedingEstimate: nextFeedingEstimate,

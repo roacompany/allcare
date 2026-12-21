@@ -144,11 +144,11 @@ struct NextFeedingWidgetView: View {
                         entry.todayFeedingCount
                     )
                 )
-                if entry.todayTotalMl > 0 {
+                if let intake = entry.intakeText {
                     statRow(
                         icon: "drop.fill",
                         label: NSLocalizedString("widget.feeding.ml.today", comment: ""),
-                        value: "\(Int(entry.todayTotalMl))ml"
+                        value: intake
                     )
                 }
                 if let last = entry.lastFeedingTime {

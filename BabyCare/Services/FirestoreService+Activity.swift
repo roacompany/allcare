@@ -101,6 +101,22 @@ extension FirestoreService {
         return decodeDocuments(snapshot.documents, as: Activity.self).first
     }
 
+    /// 이유식 · 간식 기록 — 처음부터, 새것부터(끼니 창의 최근 · 만든 이유식 · 처음 먹은 재료 · 식품 안전 · 2026-12-21).
+    /// 색인 = activities (type ASC, startTime DESC) — 이미 있다. 망이 없어 이 휴대폰에서 왔으면 다 받은 것이 아니다.
+    func fetchFoodRecords(userId: String, babyId: String, limit: Int) async throws -> FoodRecordsAnswer {
+        let snapshot = try await db.collection(FirestoreCollections.users)
+            .document(userId)
+            .collection(FirestoreCollections.babies)
+            .document(babyId)
+            .collection(FirestoreCollections.activities)
+            .whereField("type", in: [Activity.ActivityType.feedingSolid.rawValue, Activity.ActivityType.feedingSnack.rawValue])
+            .order(by: "startTime", descending: true)
+            .limit(to: limit)
+            .getDocuments()
+        return FoodRecordsAnswer(records: decodeDocuments(snapshot.documents, as: Activity.self),
+                                 isComplete: !snapshot.metadata.isFromCache)
+    }
+
     func deleteActivity(_ activityId: String, userId: String, babyId: String) async throws {
         try await deleteConfirmed(activityRef(activityId, userId: userId, babyId: babyId))
     }

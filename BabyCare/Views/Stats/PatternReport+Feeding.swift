@@ -105,13 +105,13 @@ extension PatternReportView {
                     .font(.caption.weight(.medium))
             }
         }
-        if f.totalMl > 0 {
+        if let daily = f.dailyIntake.displayText {
             HStack {
-                Text("수유량")
+                Text("섭취량")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("일평균 \(String(format: "%.0f", f.dailyMlAverage))ml")
+                Text("일평균 \(daily)")
                     .font(.caption.weight(.medium))
             }
         }

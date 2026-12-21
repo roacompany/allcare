@@ -11,9 +11,18 @@ protocol ActivityFirestoreProviding: Sendable {
     func deleteActivity(_ activityId: String, userId: String, babyId: String) async throws
     func fetchActivities(userId: String, babyId: String, date: Date) async throws -> [Activity]
     func fetchActivities(userId: String, babyId: String, from startDate: Date, to endDate: Date) async throws -> [Activity]
+    /// 이유식 · 간식 기록(처음부터 · 새것부터) — 망이 없으면 이 휴대폰에 받아 둔 것만 온다(`isComplete` = false).
+    func fetchFoodRecords(userId: String, babyId: String, limit: Int) async throws -> FoodRecordsAnswer
     func fetchWeeklyMetricSnapshots(userId: String, babyId: String, limit: Int) async throws -> [WeeklyMetricSnapshot]
     func saveWeeklyMetricSnapshot(_ snapshot: WeeklyMetricSnapshot, userId: String, babyId: String) async throws
     func fetchStats(userId: String) async throws -> UserStats?
 }
 
 extension FirestoreService: ActivityFirestoreProviding {}
+
+/// 받은 이유식 · 간식 기록 — 망이 없어 이 휴대폰에 받아 둔 것만 왔으면 빠진 옛 끼니가 있을 수 있다(`isComplete` = false).
+/// 그때도 받은 것은 보이되(최근 끼니 · 알레르기 표시), 「처음」 · 「먹인 것 없음」처럼 전부를 알아야 하는 판정은 하지 않는다.
+struct FoodRecordsAnswer: Sendable {
+    let records: [Activity]
+    let isComplete: Bool
+}

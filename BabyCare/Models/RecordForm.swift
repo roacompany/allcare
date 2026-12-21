@@ -193,15 +193,14 @@ struct RecordForm {
     /// 🩸 모유를 「정지」하고 분유 칸으로 옮기면 모유를 잰 시각이 분유 기록에 들어가고 모유는 사라졌다.
     private func stays(in owner: Activity.ActivityType, whenShowing type: Activity.ActivityType) -> Bool {
         if isMeasured || (endTime != nil && !type.supportsEndTime) { return true }
-        // 이유식과 간식은 음식 이름만 같은 칸이다 — 양은 고르는 말이 다르고, 반응은 이유식에만 있다.
-        // 🩸 따라가면 간식 화면에 안 보이는 「50g」이 저장되고, 고른 「알레르기」는 말없이 빠졌다.
-        if input.foodAmount != prefilled.foodAmount || input.foodReaction != prefilled.foodReaction { return true }
         return hasValues && !Self.sameFields.contains { $0.contains(owner) && $0.contains(type) }
     }
 
     /// 같은 칸을 쓰는 종류 — 바꿔 고른 것이니 넣은 값이 따라간다.
+    /// 이유식과 간식은 같은 칸이 아니다(2026-12-21) — 이유식은 만든 것과 먹은 몫, 간식은 이름과 양을 고른다.
+    /// 🩸 따라가면 간식 화면에 안 보이는 「50g」이 저장되고, 고른 「알레르기」는 말없이 빠졌다.
     private static let sameFields: [Set<Activity.ActivityType>] = [
-        [.feedingBottle, .feedingPumping], [.feedingSolid, .feedingSnack]
+        [.feedingBottle, .feedingPumping]
     ]
 
     /// 그 종류를 적던 것이 있나 — 지금 보는 칸이거나 내려놓은 것.

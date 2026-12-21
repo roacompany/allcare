@@ -13,12 +13,26 @@ struct WeeklyMetricSnapshot: Identifiable, Codable, Hashable {
     let weekStartDate: Date
     let metrics: [String: Double]
     let createdAt: Date
+    /// 이유식 · 간식을 수유에서 뺀 판(2026-12-21)이 쓴 주인가 — 옛 판 문서엔 없다(nil).
+    /// 그 판부터 「수유 횟수 · 간격」이 모유 · 분유만 센다. 옛 주의 값은 이유식이 섞여 있어 견주지 않는다.
+    let feedingExcludesSolids: Bool?
 
-    init(weekKey: String, weekStartDate: Date, metrics: [String: Double], createdAt: Date = Date()) {
+    init(weekKey: String, weekStartDate: Date, metrics: [String: Double], createdAt: Date = Date(),
+         feedingExcludesSolids: Bool? = true) {
         self.weekKey = weekKey
         self.weekStartDate = weekStartDate
         self.metrics = metrics
         self.createdAt = createdAt
+        self.feedingExcludesSolids = feedingExcludesSolids
+    }
+
+    /// 이유식이 수유에 섞여 센 값 — 옛 주에서는 견주지 않는다(수유량은 옛 이유식에 ml 이 없어 그대로다).
+    nonisolated static let solidSensitiveKeys: Set<String> = ["feeding.count", "feeding.interval"]
+
+    /// 지금 주와 견줄 수 있는 값 — 옛 판이 이유식을 섞어 센 「수유 횟수 · 간격」은 nil.
+    func comparableValue(for key: String) -> Double? {
+        if Self.solidSensitiveKeys.contains(key), feedingExcludesSolids != true { return nil }
+        return metrics[key]
     }
 
     // MARK: - Week Key

@@ -21,6 +21,12 @@ struct ActivityDraft: Equatable {
     var foodName: String = ""
     var foodAmount: String = ""
     var foodReaction: Activity.FoodReaction?
+    var foodServings: [FoodServing] = []
+    var foodEatenShare: Double?
+    var foodAllergy = false
+    var foodAllergyIngredients: [String]?
+    /// 이 끼니에 처음 먹은 재료 — 지난 기록을 아는 VM 이 넣는다(모르면 nil).
+    var foodNewIngredients: [String]?
     var temperatureText: String = ""
     var medicationName: String = ""
     var medicationDosage: String = ""

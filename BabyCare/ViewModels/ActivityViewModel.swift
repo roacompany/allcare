@@ -83,6 +83,10 @@ final class ActivityViewModel: UserScoped {
         changesWhileLoading = RecordChanges()
         hasLoadedRecords = false
         for list in Self.recordLists { self[keyPath: list] = [] }
+        foodRecordsBabyId = nil
+        isFoodHistoryKnown = false
+        isLoadingFoodHistory = false
+        foodHistoryChanges = RecordChanges()
         deriveLatestActivities()
         weeklyInsights = []
         AppState.shared.insight.reset()
@@ -110,6 +114,12 @@ final class ActivityViewModel: UserScoped {
         activitiesStartedToday.filter { $0.type.category == .diaper }.count
     }
 
+    /// 오늘 섭취량 — 분유 ml + 모유(병) ml + 이유식 g. 홈 · 위젯이 같은 숫자를 쓴다(2026-12-21 결정 ④).
+    var todayIntake: IntakeTotal { IntakeTotal.of(activitiesStartedToday) }
+
+    /// 오늘 이유식 영양 — 차린 것과 먹은 몫을 아는 끼니만.
+    var todayMealNutrients: (meals: Int, total: NutrientTotal) { MealMath.dayNutrients(activitiesStartedToday) }
+
     var todayTotalMl: Double {
         activitiesStartedToday.filter { $0.type.category == .feeding }.compactMap(\.amount).reduce(0, +)
     }
@@ -128,6 +138,14 @@ final class ActivityViewModel: UserScoped {
     }
     /// 최근 7일 전체 활동 (주간 인사이트/컨텍스트 계산용)
     var recentWeekActivities: [Activity] = []
+    /// 이유식 · 간식 기록(처음부터 · 새것부터) — 끼니 창이 열릴 때 한 번 받는다(`loadFoodHistory`).
+    var foodRecords: [Activity] = []
+    /// `foodRecords` 를 받은 아기 · 서버에서 받았나(아니면 「처음」을 적지 않는다).
+    var foodRecordsBabyId: String?
+    var isFoodHistoryKnown = false
+    var isLoadingFoodHistory = false
+    /// 받는 사이 이 휴대폰에서 바꾼 끼니 — 옛 답이 덮지 않게.
+    var foodHistoryChanges = RecordChanges()
     /// 최근 48시간 체온 데이터 — 자정 경계 야간 발열 감지용
     var recentTemperatureActivities: [Activity] = []
     /// 보이는 아기의 개월 수(아기를 모르면 3) — 수유 간격 · 낮잠 예상의 기본값.

@@ -403,10 +403,11 @@ final class HealthViewModel: OptimisticReplaceable, UserScoped {
 
     var allergyRecords: [AllergyRecord] = []
 
-    // MARK: - Solid Food Activities (최근 90일 fetch — FoodSafety 분류용)
+    // MARK: - 먹인 기록 (이유식 · 간식 전부 — FoodSafety 분류용 · 점검표 27)
 
+    /// 이유식 · 간식 기록 전부(석 달로 자르지 않는다 — 넉 달 전 알레르기도 「먹이지 않기」다).
     var solidFoodActivities: [Activity] = []
-    /// 그 아기의 이유식 기록을 받았나 — 석 달 치라 화면마다 다시 묻지 않는다.
+    /// 그 아기의 먹인 기록을 받았나 — 화면마다 다시 묻지 않는다.
     private(set) var hasLoadedSolidFoods = false
 
     /// 화면이 다른 목록을 받은 **뒤에** 이어서 부른다 — 그래서 보는 아기를 바꾸지 않는다(기다리는 사이 다른 아기를 골랐으면 그만둔다).
@@ -414,12 +415,13 @@ final class HealthViewModel: OptimisticReplaceable, UserScoped {
     func loadRecentSolidFoods(userId: String, baby: Baby) async {
         let babyId = baby.id
         guard isShown(babyId) else { return }
-        let ninetyDaysAgo = Calendar.current.date(byAdding: .day, value: -90, to: Date()) ?? Date()
         do {
-            let recent = try await activities.fetchActivities(userId: userId, babyId: babyId, from: ninetyDaysAgo, to: Date())
+            let answer = try await activities.fetchFoodRecords(userId: userId, babyId: babyId, limit: ActivityViewModel.foodHistoryLimit)
             guard isShown(babyId) else { return }
-            solidFoodActivities = recent.filter { $0.type == .feedingSolid }
-            hasLoadedSolidFoods = true
+            // 망이 없어 이 휴대폰에 받아 둔 것만 왔다 — 받은 것은 보이되 다 받은 것으로 치지 않고 다음 화면에서 다시 묻는다
+            guard answer.isComplete || !answer.records.isEmpty else { return }
+            solidFoodActivities = answer.records
+            hasLoadedSolidFoods = answer.isComplete
         } catch {
             logSilent("이유식 기록 로드 실패", error: error, logger: AppLogger.firestore)
             guard isShown(babyId) else { return }
@@ -440,28 +442,6 @@ final class HealthViewModel: OptimisticReplaceable, UserScoped {
             foodName: foodName,
             activities: solidFoodActivities,
             allergyRecords: allergyRecords
-        )
-    }
-
-    // MARK: - Auto-Suggest Helper
-
-    /// 이유식 저장 후 알레르기 자동 생성 제안이 필요한지 판단
-    func shouldSuggestAllergyFromSolidFood(_ activity: Activity) -> Bool {
-        FoodSafetyService.shouldSuggestAllergyRecord(for: activity)
-    }
-
-    /// 제안 알레르기 레코드 템플릿 생성 (사용자가 내용을 확인 후 저장)
-    func suggestAllergyRecord(from activity: Activity, babyId: String) -> AllergyRecord? {
-        guard let foodName = activity.foodName, !foodName.isEmpty else { return nil }
-        let severity: AllergySeverity = activity.foodReaction == .allergy ? .mild : .mild
-        return AllergyRecord(
-            babyId: babyId,
-            allergenName: foodName,
-            reactionType: .other,
-            severity: severity,
-            date: activity.startTime,
-            symptoms: [],
-            note: activity.note
         )
     }
 

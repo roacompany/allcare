@@ -20,6 +20,8 @@ struct HealthStyleFavoriteCard: View {
     let value: String
     let unit: String?
     let supporting: String?
+    /// 둘째 줄 — 섭취량 칸의 「이유식 2끼에서 철분 0.4mg」.
+    let detail: String?
     let tint: Color
     /// 아직 모르는 값 — 숫자 대신 빈 자리를 그린다(0 으로 보이거나 읽히지 않게).
     let isWaiting: Bool
@@ -30,6 +32,7 @@ struct HealthStyleFavoriteCard: View {
         value: String,
         unit: String? = nil,
         supporting: String? = nil,
+        detail: String? = nil,
         tint: Color,
         isWaiting: Bool = false
     ) {
@@ -38,6 +41,7 @@ struct HealthStyleFavoriteCard: View {
         self.value = value
         self.unit = unit
         self.supporting = supporting
+        self.detail = detail
         self.tint = tint
         self.isWaiting = isWaiting
     }
@@ -73,6 +77,12 @@ struct HealthStyleFavoriteCard: View {
                     // Supporting (timestamp)
                     if let supporting = supporting {
                         Text(supporting)
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                    if let detail {
+                        Text(detail)
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)

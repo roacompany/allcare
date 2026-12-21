@@ -24,7 +24,7 @@ extension CalendarView {
                     summaryChip(
                         icon: "cup.and.saucer.fill",
                         value: "\(calendarVM.feedingCount)회",
-                        detail: calendarVM.totalMl > 0 ? "\(Int(calendarVM.totalMl))ml" : nil,
+                        detail: calendarVM.intake.displayText,
                         color: feedingColor
                     )
                     summaryChip(
