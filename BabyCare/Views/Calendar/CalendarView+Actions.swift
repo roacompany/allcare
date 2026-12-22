@@ -8,16 +8,17 @@ extension CalendarView {
             openAdd()
         } label: {
             Image(systemName: "plus")
-                .font(.title2.weight(.semibold))
+                .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 56, height: 56)
                 .background(
                     Circle()
-                        .fill(Color.accentColor.gradient)
-                        .shadow(color: .accentColor.opacity(0.4), radius: 8, y: 4)
+                        .fill(DS2.Color.accent)
+                        .shadow(color: DS2.Color.accent.opacity(0.32), radius: 9, y: 6)
                 )
         }
-        .padding(.trailing, 20)
+        .accessibilityLabel("기록 더하기")
+        .padding(.trailing, 18)
         .padding(.bottom, 20)
         .confirmationDialog(upcomingChoiceTitle, isPresented: $showUpcomingChoice, titleVisibility: .visible) {
             upcomingChoices

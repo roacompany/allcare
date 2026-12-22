@@ -87,7 +87,7 @@ final class AIAdviceViewModel: UserScoped {
     // MARK: - Topics
 
     static let topics: [(icon: String, title: String, prompt: String)] = [
-        ("cup.and.saucer.fill", "수유 조언", "신생아 수유에 대해 조언해주세요. 모유수유와 분유수유 팁을 알려주세요."),
+        (Activity.ActivityCategory.feeding.icon, "수유 조언", "신생아 수유에 대해 조언해주세요. 모유수유와 분유수유 팁을 알려주세요."),
         ("moon.zzz.fill", "수면 가이드", "아기 수면 교육과 수면 패턴에 대해 조언해주세요."),
         ("figure.2.and.child.holdinghands", "발달 상담", "아기 발달 이정표와 자극 놀이에 대해 알려주세요."),
         ("heart.text.clipboard.fill", "건강 정보", "아기 건강 관리와 일반적인 증상 대처법을 알려주세요."),

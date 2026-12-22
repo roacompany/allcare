@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// 여행 공간 홈(시안 Main · Home-Flight · 캔버스 Version 84) — 여행 머리(도시 ⌄ · 수정 · D-day 칩 · 기간) ·
-/// 오늘 떠나는 편 · 다음 일정(그날 예약·이동 + 아이 칩) · 출발 전 할 일 · 아이 요약.
-/// 모양 = 시안 숫자 그대로(TravelStyle) — 흰 바탕 납작 칸 · 8px 회색 띠 · 16 굵은 머리말.
+/// 여행 공간 홈(디자인 개선 2판 시안 여행 홈 · 캔버스 Version 19) — 머리(도시 ⌄ · 수정 · 큰 D-day · 날짜와 「4박 5일」) ·
+/// 오늘 떠나는 편 · 다음 일정(시각 · 동그라미 그림 · 세로 선 · 주황 알림) · 출발 전 할 일 · 아이.
+/// 모양 = 회색 바탕 위 흰 판(TravelCardList) · 판 머리 17 굵게 + 오른쪽 「›」.
 struct TravelHomeView: View {
     let vm: TripDetailViewModel
     let trips: [Trip]
@@ -31,51 +31,31 @@ struct TravelHomeView: View {
         let summary = TravelHomeSummary.build(tasks: vm.tasks, states: vm.trip.taskStates, today: vm.today, calendar: vm.calendar)
         let days = vm.days
         let focus = TravelHomeSchedule.focusDay(days: days, today: vm.today, calendar: vm.calendar)
-        let childNow = vm.childNow
         let traveling = vm.isTravelingNow
-        TravelList {
-            header
-                .travelRow(top: 16, bottom: 18)
-            if traveling {
-                // 여행 중 — 아이 칸이 맨 위(시안 TB-Home-Trip). 리듬을 못 읽은 날에도 「아이가 아플 때」는 닿아야 한다(🩸 검토 2026-12-22).
-                TravelBandRow()
-                TravelSectionHeader(title: "아이", trailing: "아이 정보", action: onShowChild)
-                    .travelRow()
-                if childNow != nil {
-                    childNowCard
-                        .travelRow(bottom: vm.sickGuide == nil ? 14 : 0)
-                } else {
-                    childSummary
-                        .travelRow(bottom: vm.sickGuide == nil ? 12 : 4)
-                }
-                if vm.sickGuide != nil {
-                    Button(action: onShowSick) {
-                        TravelLinkLabel(text: "아이가 아플 때")
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityIdentifier("travel.home.sick")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .travelRow(bottom: 6)
-                }
+        TravelCardList {
+            Section {
+                header
+                    .padding(.bottom, 8)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
             }
-            TripStatusRows(vm: vm)
+            if traveling {
+                // 여행 중 — 아이 판이 맨 위(시안 TB-Home-Trip). 리듬을 못 읽은 날에도 「아이가 아플 때」는 닿아야 한다(🩸 검토 2026-12-22).
+                Section { childCard }
+            }
+            if vm.isDeleted || vm.errorMessage != nil {
+                Section { TripStatusRows(vm: vm) }
+            }
             if let flight = vm.todayFlight {
-                TravelBandRow()
-                TravelFlightSections(vm: vm, flight: flight)
+                Section { TravelFlightSections(vm: vm, flight: flight) }
             }
             if let focus {
-                TravelBandRow()
-                scheduleSection(focus, days: days)
+                Section { scheduleSection(focus, days: days) }
             }
-            TravelBandRow()
-            taskSection(summary, days: days)
+            Section { taskSection(summary, days: days) }
             if !traveling {
-                TravelBandRow()
-                TravelSectionHeader(title: "아이", trailing: "아이 정보", action: onShowChild)
-                    .travelRow()
-                childSummary
-                    .travelRow(bottom: 12)
+                Section { childCard }
             }
         }
         .refreshable {
@@ -89,7 +69,7 @@ struct TravelHomeView: View {
         }
     }
 
-    // MARK: - 머리(시안 Main) — 도시 22 굵게 ⌄(여행 고르기) · 오른쪽 회색 「수정」 · 칩 「D-21」 + 기간 14
+    // MARK: - 머리(디자인 개선 2판) — 도시 28 굵게 ⌄(여행 고르기) · 오른쪽 진분홍 「수정」 · 큰 D-day 44 + 날짜 17 · 「4박 5일」
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -126,9 +106,11 @@ struct TravelHomeView: View {
                         Label("여행 삭제", systemImage: "trash")
                     }
                 } label: {
-                    HStack(spacing: 2) {
+                    HStack(spacing: 6) {
                         Text(vm.trip.city)
-                            .travelFont(22, .bold, tracking: -0.02)
+                            .travelFont(28, .bold, tracking: -0.02)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                         Image(systemName: "chevron.down")
                             .font(.system(size: 15, weight: .semibold))
                     }
@@ -143,8 +125,8 @@ struct TravelHomeView: View {
                     editingInfo = true
                 } label: {
                     Text("수정")
-                        .travelFont(14)
-                        .foregroundStyle(TravelStyle.sub)
+                        .travelFont(17)
+                        .foregroundStyle(TravelStyle.primary)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -152,46 +134,52 @@ struct TravelHomeView: View {
                 .accessibilityLabel("여행 수정")
                 .accessibilityIdentifier("travel.editTrip")
             }
-            HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .center, spacing: 14) {
                 Text(TripHeaderText.badge(vm.trip, today: vm.today, calendar: vm.calendar))
-                    .travelFont(13, .bold)
+                    .font(.system(size: 44, weight: .semibold))
+                    .monospacedDigit()
                     .foregroundStyle(TravelStyle.primary)
-                    .monospacedDigit()
-                    .padding(.horizontal, 8)
-                    .frame(minHeight: 24)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(TravelStyle.rangeBand))
-                Text(TripHeaderText.homeDates(vm.trip, calendar: vm.calendar))
-                    .travelFont(14)
-                    .foregroundStyle(TravelStyle.body)
-                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(TripHeaderText.dates(vm.trip, calendar: vm.calendar))
+                        .travelFont(17, .semibold)
+                        .foregroundStyle(TravelStyle.ink)
+                        .monospacedDigit()
+                    Text(TripHeaderText.nights(vm.trip, calendar: vm.calendar))
+                        .travelFont(15)
+                        .foregroundStyle(TravelStyle.sub)
+                }
+                .layoutPriority(1)
             }
+            .accessibilityElement(children: .combine)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: - 다음 일정(시안 Main) — 머리 + 「일정 전체 ›」 · 그날 예약·이동 줄
+    // MARK: - 다음 일정(디자인 개선 2판) — 판 머리 + 진분홍 「일정 전체 ›」 · 그날 예약·이동 줄을 세로 선으로 잇는다
 
     @ViewBuilder
     private func scheduleSection(_ day: Date, days: [Date]) -> some View {
         let plan = vm.itinerary.days.first { $0.date == day }
         let rows = plan?.homeLines ?? []
-        TravelSectionHeader(title: TravelHomeSchedule.title(day: day, days: days, today: vm.today, calendar: vm.calendar),
-                            trailing: "일정 전체", action: { onShowSchedule(day) })
-            .travelRow()
-        ForEach(rows) { row in
-            TravelHomeScheduleLine(row: row)
-                .travelRow(bottom: row.id == rows.last?.id && plan?.stay == nil ? 6 : 0)
+        TravelHomeCardHeader(title: TravelHomeSchedule.title(day: day, days: days, today: vm.today, calendar: vm.calendar),
+                             trailing: "일정 전체", accent: true, action: { onShowSchedule(day) })
+        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            let isLast = index == rows.count - 1 && plan?.stay == nil
+            TravelHomeScheduleLine(row: row, joinsAbove: index > 0, joinsBelow: !isLast)
+                .travelRow(bottom: isLast ? 4 : 0, horizontal: 14)
         }
         if let stay = plan?.stay {
-            TravelHomeStayLine(stay: stay) {
+            TravelHomeStayLine(stay: stay, joinsAbove: !rows.isEmpty) {
                 entry.booking = vm.trip.bookings.first { $0.id == stay.bookingId }
             }
-            .travelRow(bottom: rows.isEmpty ? 0 : 6)
+            .travelRow(bottom: rows.isEmpty ? 0 : 4, horizontal: 14)
         }
         if rows.isEmpty {
             HStack(spacing: 12) {
                 Text(TravelHomeSchedule.emptyText(day: day, today: vm.today, calendar: vm.calendar))
-                    .travelFont(14)
+                    .travelFont(15)
                     .foregroundStyle(TravelStyle.sub)
                 Spacer(minLength: 0)
                 Button {
@@ -202,46 +190,42 @@ struct TravelHomeView: View {
                             .font(.system(size: 14, weight: .bold))
                         Text("일정 추가")
                     }
-                    .travelFont(14, .semibold)
+                    .travelFont(15, .semibold)
                     .foregroundStyle(TravelStyle.primary)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(TravelStyle.page))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(TravelStyle.primary, lineWidth: 1))
-                    .contentShape(Rectangle())
+                    .background(Capsule().fill(AppColors.accentSoft))
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityIdentifier("travel.home.addPlan")
             }
-            .padding(.top, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { TravelHairline() }
-            .travelRow(bottom: 12)
+            .travelRow(top: 12, bottom: 12)
         }
     }
 
-    // MARK: - 출발 전 할 일(시안 Main) — 머리 + 「n개 ›」 · 앞 3개
+    // MARK: - 출발 전 할 일(디자인 개선 2판) — 판 머리 + 「n개 ›」 · 앞 3개 · 회색 「담당 없음」 · 빨간 D-n
 
     @ViewBuilder
     private func taskSection(_ summary: TravelHomeSummary, days: [Date]) -> some View {
         let rows = summary.homeRows
-        TravelSectionHeader(title: TravelHomeSchedule.taskTitle(days: days, today: vm.today, calendar: vm.calendar),
-                            trailing: "\(summary.openCount)개", action: onShowTasks)
-            .travelRow()
+        TravelHomeCardHeader(title: TravelHomeSchedule.taskTitle(days: days, today: vm.today, calendar: vm.calendar),
+                             trailing: "\(summary.openCount)개", action: onShowTasks)
         if rows.isEmpty, summary.pastCount == 0 {
             Text(vm.tasks.isEmpty ? "예약을 추가하면 할 일과 마감이 생겨요." : "할 일을 모두 끝냈어요.")
-                .travelFont(14)
+                .travelFont(15)
                 .foregroundStyle(TravelStyle.sub)
-                .padding(.vertical, 9)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .top) { TravelHairline() }
-                .travelRow(bottom: 4)
+                .travelRow(top: 12, bottom: 14)
         } else {
-            ForEach(rows) { task in
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, task in
+                let isLast = index == rows.count - 1 && summary.pastCount == 0
                 TravelHomeTaskRow(task: task, state: vm.state(for: task.id), now: vm.today, calendar: vm.calendar,
+                                  showsDivider: index > 0,
                                   onToggle: { Task { await vm.toggleDone(task.id) } },
                                   onAssign: { a in Task { await vm.setAssignee(a, for: task.id) } })
-                    .travelRow(bottom: task.id == rows.last?.id && summary.pastCount == 0 ? 4 : 0)
+                    .travelRow(bottom: isLast ? 4 : 0, horizontal: 14)
             }
         }
         if summary.pastCount > 0 {
@@ -252,26 +236,51 @@ struct TravelHomeView: View {
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color(.tertiaryLabel))
                 }
                 .travelFont(13)
                 .foregroundStyle(TravelStyle.sub)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .overlay(alignment: .top) { TravelHairline() }
+                .overlay(alignment: .top) {
+                    if !rows.isEmpty { TravelHairline().padding(.leading, 36) }
+                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
             .accessibilityIdentifier("travel.home.pastTasks")
-            .travelRow(bottom: 4)
+            .travelRow(bottom: 4, horizontal: 14)
         }
     }
 
-    // MARK: - 아이 요약(시안: 이름 칸 112 · 14 · 줄 사이 4)
+    // MARK: - 아이(디자인 개선 2판) — 판 머리 + 「아이 정보 ›」 · 이름 칸 96 · 15 · 줄 사이 8
+
+    @ViewBuilder
+    private var childCard: some View {
+        TravelHomeCardHeader(title: "아이", trailing: "아이 정보", action: onShowChild)
+        if vm.isTravelingNow, vm.childNow != nil {
+            childNowCard
+                .travelRow(top: 12, bottom: vm.sickGuide == nil ? 14 : 0)
+        } else {
+            childSummary
+                .travelRow(top: 12, bottom: vm.sickGuide != nil && vm.isTravelingNow ? 4 : 14)
+        }
+        if vm.isTravelingNow, vm.sickGuide != nil {
+            Button(action: onShowSick) {
+                TravelLinkLabel(text: "아이가 아플 때")
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("travel.home.sick")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .travelRow(bottom: 6)
+        }
+    }
 
     private var childSummary: some View {
         let start = Trip.date(fromDayKey: vm.trip.startDay, calendar: vm.calendar) ?? vm.today
-        return VStack(alignment: .leading, spacing: 8) {
-            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 4) {
+        return VStack(alignment: .leading, spacing: 10) {
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 8) {
                 childLine("출발일 월령", "\(TravelChildText.months(at: start, birthDate: vm.child.birthDate, calendar: vm.calendar))개월")
                 childLine("낮잠", TravelChildText.napStarts(vm.rhythm))
                 childLine("밤잠", vm.rhythm?.bedtimeMinute.map(TravelChildText.clock) ?? "기록 없음")
@@ -337,7 +346,7 @@ struct TravelHomeView: View {
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8).fill(TravelStyle.box))
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(BoardSegmentStyle.track))
                 Text(childFootnote)
                     .travelFont(13)
                     .foregroundStyle(TravelStyle.sub)
@@ -349,11 +358,11 @@ struct TravelHomeView: View {
     private func childLine(_ label: String, _ value: String) -> some View {
         GridRow {
             Text(label)
-                .travelFont(14)
+                .travelFont(15)
                 .foregroundStyle(TravelStyle.sub)
-                .frame(width: 112, alignment: .leading)
+                .frame(width: 96, alignment: .leading)
             Text(value)
-                .travelFont(14)
+                .travelFont(15)
                 .foregroundStyle(TravelStyle.ink)
                 .monospacedDigit()
         }
@@ -366,23 +375,128 @@ struct TravelHomeView: View {
     }
 }
 
-/// 「오늘 밤 {숙소}」 줄(시안 TB-Home-Trip) — 침대 · 회색 「오늘 밤」 + 숙소 이름 굵게 · 아래 「내일 … 옮겨요」.
+/// 판 머리(디자인 개선 2판) — 17 굵게 · 오른쪽 15 「…›」(일정 전체만 진분홍) · 아래 1px 선 · 판 폭 끝까지.
+struct TravelHomeCardHeader: View {
+    let title: String
+    var trailing: String?
+    var accent = false
+    var action: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(title)
+                .travelFont(17, .semibold)
+                .foregroundStyle(TravelStyle.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if let trailing, let action {
+                Button(action: action) {
+                    HStack(spacing: 4) {
+                        Text(trailing)
+                            .monospacedDigit()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(accent ? TravelStyle.primary : Color(.tertiaryLabel))
+                    }
+                    .travelFont(15)
+                    .foregroundStyle(accent ? TravelStyle.primary : AppColors.ink2)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .frame(minHeight: 48)
+        .padding(.horizontal, TravelStyle.gutter)
+        .overlay(alignment: .bottom) { TravelHairline() }
+        .travelRow(horizontal: 0)
+    }
+}
+
+/// 다음 일정 줄 앞 동그라미(시안 30 · 회색 바탕 · 그림 14).
+struct TravelTimelineDisc: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(AppColors.ink2)
+            .frame(width: 30, height: 30)
+            .background(Circle().fill(BoardSegmentStyle.track))
+            .accessibilityHidden(true)
+    }
+
+    static func symbol(_ mark: Itinerary.HomeLine.Mark) -> String {
+        switch mark {
+        case .flight: "airplane"
+        case .car: "car.fill"
+        case .stay: "bed.double.fill"
+        case .move: "arrow.triangle.turn.up.right.diamond.fill"
+        case .plan: "mappin"
+        case .checkOut: "door.left.hand.open"
+        }
+    }
+}
+
+/// 동그라미끼리 잇는 세로 선(시안 2px #E5E5EA) — 위 줄 동그라미 아래에서 이 줄 동그라미 위까지.
+struct TravelTimelineRail: View {
+    let joinsAbove: Bool
+    let joinsBelow: Bool
+    /// 시각 칸 46 + 사이 10 + 동그라미 반 15 − 선 반 1.
+    static let leading: CGFloat = 70
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(joinsAbove ? Color(.systemGray5) : .clear).frame(height: 12)
+            Color.clear.frame(height: 32)
+            Rectangle().fill(joinsBelow ? Color(.systemGray5) : .clear)
+        }
+        .frame(width: 2)
+        .padding(.leading, Self.leading)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 아이 알림 알약(시안 주황 · 13 굵게 · 세모 느낌표) — 「낮잠 14:10과 탑승이 겹쳐요」.
+struct TravelWatchPill: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 12))
+            Text(text)
+                .monospacedDigit()
+                .multilineTextAlignment(.leading)
+        }
+        .travelFont(13, .semibold)
+        .foregroundStyle(AppColors.watch)
+        .padding(.vertical, 4)
+        .padding(.leading, 7)
+        .padding(.trailing, 9)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(AppColors.watchSoft))
+    }
+}
+
+/// 「오늘 밤 {숙소}」 줄(시안 TB-Home-Trip) — 다음 일정 줄과 같은 꼴: 시각 칸 「오늘 밤」 · 침대 동그라미 · 숙소 이름 굵게 · 아래 「내일 … 옮겨요」.
 struct TravelHomeStayLine: View {
     let stay: Itinerary.Stay
+    var joinsAbove = false
     let onOpen: () -> Void
 
     var body: some View {
         Button(action: onOpen) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "bed.double")
-                    .font(.system(size: 17))
+            HStack(alignment: .top, spacing: 10) {
+                Text("오늘 밤")
+                    .travelFont(13)
                     .foregroundStyle(TravelStyle.sub)
-                    .frame(width: 20, height: 20)
-                    .padding(.top, 1)
+                    .frame(width: 46, alignment: .leading)
+                    .padding(.top, 7)
+                TravelTimelineDisc(symbol: "bed.double.fill")
                 VStack(alignment: .leading, spacing: 2) {
-                    (Text("오늘 밤 ").foregroundStyle(TravelStyle.sub)
-                        + Text(stay.name).fontWeight(.semibold).foregroundStyle(TravelStyle.ink))
-                        .travelFont(15)
+                    Text(stay.name)
+                        .travelFont(15, .semibold)
+                        .foregroundStyle(TravelStyle.ink)
                         .multilineTextAlignment(.leading)
                     if let next = stay.next {
                         Text(next)
@@ -391,11 +505,12 @@ struct TravelHomeStayLine: View {
                             .monospacedDigit()
                     }
                 }
+                .padding(.top, 5)
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { TravelHairline() }
+            .background(alignment: .leading) { TravelTimelineRail(joinsAbove: joinsAbove, joinsBelow: false) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -403,24 +518,28 @@ struct TravelHomeStayLine: View {
     }
 }
 
-/// 다음 일정 한 줄(시안 Main) — 위 1px 선 · 시각 46(14 굵게) · 제목 15 굵게(600) · 아래 13 회색 · 아이 칩(12 · #A15C00 · #FFF4E5).
+/// 다음 일정 한 줄(디자인 개선 2판) — 시각 46(15 굵게 · 아래 12 회색) · 동그라미 30 · 제목 15 굵게 · 아래 13 회색 · 주황 알약.
 struct TravelHomeScheduleLine: View {
     let row: Itinerary.HomeLine
+    var joinsAbove = false
+    var joinsBelow = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 0) {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(row.clock)
-                    .travelFont(14, .bold)
-                    .foregroundStyle(row.isOpen ? TravelStyle.amber : TravelStyle.ink)
+                    .travelFont(15, .semibold)
+                    .foregroundStyle(row.isOpen ? AppColors.watch : TravelStyle.ink)
                     .monospacedDigit()
                 if let note = row.clockNote {
                     Text(note)
-                        .travelFont(11)
+                        .travelFont(12)
                         .foregroundStyle(TravelStyle.sub)
                 }
             }
             .frame(width: 46, alignment: .leading)
+            .padding(.top, 6)
+            TravelTimelineDisc(symbol: TravelTimelineDisc.symbol(row.mark))
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title)
                     .travelFont(15, .semibold)
@@ -432,31 +551,27 @@ struct TravelHomeScheduleLine: View {
                         .monospacedDigit()
                 }
                 if let note = row.childNote {
-                    Text(note)
-                        .travelFont(12)
-                        .foregroundStyle(TravelStyle.amber)
-                        .monospacedDigit()
-                        .padding(.vertical, 3)
-                        .padding(.horizontal, 8)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(TravelStyle.amberSoft))
-                        .padding(.top, 2)
+                    TravelWatchPill(text: note)
+                        .padding(.top, 4)
                 }
             }
+            .padding(.top, 5)
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { TravelHairline() }
+        .background(alignment: .leading) { TravelTimelineRail(joinsAbove: joinsAbove, joinsBelow: joinsBelow) }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// 할 일 한 줄(시안 Main 「출발 전 할 일」) — 위 1px 선 · 체크 22 · 제목 15 · 담당 칩(19) + 마감 13 · 오른쪽 D-day 14 굵게.
+/// 할 일 한 줄(디자인 개선 2판 「출발 전 할 일」) — 체크 24 · 제목 15 굵게 · 회색 담당 칩 + 마감 13 · 오른쪽 D-day 15 굵게(빨강은 마감 3일 전부터).
 struct TravelHomeTaskRow: View {
     let task: TripTask
     let state: TripTaskState?
     let now: Date
     let calendar: Calendar
+    var showsDivider = false
     let onToggle: () -> Void
     var onAssign: ((TripAssignee) -> Void)?
 
@@ -468,25 +583,24 @@ struct TravelHomeTaskRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Button(action: onToggle) {
-                TravelCheckCircle(isOn: isDone)
+                TravelCheckCircle(isOn: isDone, size: 24)
                     .padding(.top, 1)
-                    .travelHitPadding(horizontal: 11, vertical: 11)
+                    .travelHitPadding(horizontal: 10, vertical: 10)
             }
             .buttonStyle(.borderless)
-            .travelHitArea(horizontal: 11, vertical: 11)
+            .travelHitArea(horizontal: 10, vertical: 10)
             .accessibilityLabel(isDone ? "완료 취소" : "완료로 표시")
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(task.title)
-                    .travelFont(15)
+                    .travelFont(15, .semibold)
                     .travelLineHeight(1.35, size: 15)
                     .strikethrough(isDone)
                     .foregroundStyle(isDone ? TravelStyle.sub : TravelStyle.ink)
                 HStack(alignment: .center, spacing: 6) {
                     if let onAssign {
-                        TravelAssigneeChipMenu(state: state, small: true, onAssign: onAssign)
+                        TravelAssigneeChipMenu(state: state, small: true, missingTone: .neutral, onAssign: onAssign)
                     } else {
-                        TravelChip(text: TravelAssigneeChipText.text(state?.assignee),
-                                   tone: TravelAssigneeChipText.isMissing(state?.assignee) ? .red : .neutral, small: true)
+                        TravelChip(text: TravelAssigneeChipText.text(state?.assignee), tone: .neutral, small: true)
                     }
                     Group {
                         if let d = focusDeadline {
@@ -508,13 +622,16 @@ struct TravelHomeTaskRow: View {
             Spacer(minLength: 8)
             if let d = focusDeadline, !isDone {
                 Text(TripDateText.dDayText(TripTaskOrdering.dDay(to: d.at, now: now, calendar: calendar)))
-                    .travelFont(14, .bold)
+                    .travelFont(15, .semibold)
                     .monospacedDigit()
-                    .foregroundStyle(TripTaskOrdering.isUrgent(d.at, now: now, calendar: calendar) ? TravelStyle.red : TravelStyle.ink)
+                    .foregroundStyle(TripTaskOrdering.isUrgent(d.at, now: now, calendar: calendar) ? AppColors.urgent : TravelStyle.ink)
+                    .padding(.top, 1)
             }
         }
-        .padding(.vertical, 9)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { TravelHairline() }
+        .overlay(alignment: .top) {
+            if showsDivider { TravelHairline().padding(.leading, 36) }
+        }
     }
 }

@@ -289,11 +289,10 @@ struct RecordingView: View {
                 if selectedCategory == .feeding {
                     FeedingSubPicker(selected: $selectedFeedingType)
                         .padding(.horizontal)
-                        .padding(.top, 12)
+                        .padding(.top, 10)
                 }
 
-                Divider()
-                    .padding(.top, 12)
+                Color.clear.frame(height: 8)
 
                 // ── Record form ────────────────────────────────────────────
                 Group {
@@ -329,7 +328,8 @@ struct RecordingView: View {
                         // 도는 타이머는 닫아도 그대로 — 아래 배너에서 이어지고 ■ 로 저장된다(전엔 「지금 저장」이나 「버리기」를 골라야 했다).
                         if activityVM.hasUnsavedInput { isAskingToClose = true } else { close() }
                     }
-                    .foregroundStyle(.secondary)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.primary)
                 }
             }
             .overlay(alignment: .bottom) {

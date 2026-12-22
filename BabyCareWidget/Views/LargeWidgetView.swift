@@ -27,21 +27,21 @@ struct LargeWidgetView: View {
             // MARK: 오늘 요약 카드 3개
             HStack(spacing: 8) {
                 summaryCard(
-                    icon: "cup.and.saucer.fill",
+                    icon: WidgetCategoryIcon.feeding,
                     color: WidgetColors.feeding(colorScheme),
                     title: "수유",
                     value: "\(entry.todayFeedingCount)회",
                     sub: entry.intakeText
                 )
                 summaryCard(
-                    icon: "moon.zzz.fill",
+                    icon: WidgetCategoryIcon.sleep,
                     color: WidgetColors.sleep(colorScheme),
                     title: "수면",
                     value: entry.sleepDurationFormatted,
                     sub: nil
                 )
                 summaryCard(
-                    icon: "humidity.fill",
+                    icon: WidgetCategoryIcon.diaper,
                     color: WidgetColors.diaper(colorScheme),
                     title: "기저귀",
                     value: "\(entry.todayDiaperCount)회",
@@ -92,10 +92,10 @@ struct LargeWidgetView: View {
             // MARK: 액션 버튼
             HStack(spacing: 8) {
                 Link(destination: WidgetLink.recordFeeding.url) {
-                    actionButton(icon: "cup.and.saucer.fill", label: "수유", color: WidgetColors.feeding(colorScheme))
+                    actionButton(icon: WidgetCategoryIcon.feeding, label: "수유", color: WidgetColors.feeding(colorScheme))
                 }
                 Link(destination: WidgetLink.recordDiaper.url) {
-                    actionButton(icon: "humidity.fill", label: "기저귀", color: WidgetColors.diaper(colorScheme))
+                    actionButton(icon: WidgetCategoryIcon.diaper, label: "기저귀", color: WidgetColors.diaper(colorScheme))
                 }
                 Link(destination: WidgetLink.record.url) {
                     actionButton(icon: "plus", label: "기록", color: WidgetColors.sleep(colorScheme))

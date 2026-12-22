@@ -5,16 +5,22 @@
 
   "brand": {
     "primary": {
-      "$value": "#FF9FB5",
-      "$valueDark": "#FFB2C6",
+      "$value": "#C2375B",
+      "$valueDark": "#F0708F",
       "$source": "primaryAccent.colorset",
-      "$description": "Main brand color — pastel pink"
+      "$description": "앱 진분홍 한 색 — 링크, 고른 칸, 저장, 탭 막대(디자인 개선 2판, 2026-12-22)"
     },
     "accent": {
-      "$value": "#FF9FB5",
-      "$valueDark": "#FFB2C6",
+      "$value": "#C2375B",
+      "$valueDark": "#F0708F",
       "$source": "primaryAccent.colorset",
       "$description": "Alias of brand.primary"
+    },
+    "accentSoft": {
+      "$value": "#FBE8EE",
+      "$valueDark": "#F0708F",
+      "$source": "accentSoftColor.colorset",
+      "$description": "진분홍 옅은 바탕 — 「오늘」 칩, 시작 단추, 홈 맨 위 번짐(어두운 화면은 20%)"
     }
   },
 
@@ -72,6 +78,68 @@
       "$valueDark": "#C98FE0",
       "$source": "pumpingColor.colorset",
       "$description": "Pumping activity — violet/plum (mint/teal palette collision 회피)"
+    }
+  },
+  "activityInk": {
+    "feeding": {
+      "$value": "#E0607E",
+      "$valueDark": "#E3718C",
+      "$source": "feedingInkColor.colorset",
+      "$description": "feeding 그림 색(동그라미 안 그림) — 동그라미 바탕은 이 색 10%"
+    },
+    "sleep": {
+      "$value": "#5A6FD8",
+      "$valueDark": "#7F8FE1",
+      "$source": "sleepInkColor.colorset",
+      "$description": "sleep 그림 색(동그라미 안 그림) — 동그라미 바탕은 이 색 10%"
+    },
+    "diaper": {
+      "$value": "#B97C0E",
+      "$valueDark": "#CA870F",
+      "$source": "diaperInkColor.colorset",
+      "$description": "diaper 그림 색(동그라미 안 그림) — 동그라미 바탕은 이 색 10%"
+    },
+    "diaperDirty": {
+      "$value": "#8B5E34",
+      "$valueDark": "#C08956",
+      "$source": "diaperDirtyInkColor.colorset",
+      "$description": "diaperDirty 그림 색(동그라미 안 그림) — 동그라미 바탕은 이 색 10%"
+    },
+    "solid": {
+      "$value": "#2F9A6A",
+      "$valueDark": "#33A873",
+      "$source": "solidInkColor.colorset",
+      "$description": "solid 그림 색(동그라미 안 그림) — 동그라미 바탕은 이 색 10%"
+    },
+    "temperature": {
+      "$value": "#E2604F",
+      "$valueDark": "#E67465",
+      "$source": "temperatureInkColor.colorset",
+      "$description": "temperature 그림 색(동그라미 안 그림) — 동그라미 바탕은 이 색 10%"
+    },
+    "medication": {
+      "$value": "#8D5BD3",
+      "$valueDark": "#A983DE",
+      "$source": "medicationInkColor.colorset",
+      "$description": "medication 그림 색(동그라미 안 그림) — 동그라미 바탕은 이 색 10%"
+    },
+    "pumping": {
+      "$value": "#9B4FC2",
+      "$valueDark": "#B780D3",
+      "$source": "pumpingInkColor.colorset",
+      "$description": "pumping 그림 색(동그라미 안 그림) — 동그라미 바탕은 이 색 10%"
+    },
+    "health": {
+      "$value": "#E04E5A",
+      "$valueDark": "#E6717A",
+      "$source": "healthInkColor.colorset",
+      "$description": "health 그림 색(동그라미 안 그림) — 동그라미 바탕은 이 색 10%"
+    },
+    "bath": {
+      "$value": "#2E8BC9",
+      "$valueDark": "#469CD5",
+      "$source": "bathInkColor.colorset",
+      "$description": "bath 그림 색(동그라미 안 그림) — 동그라미 바탕은 이 색 10%"
     }
   },
 
@@ -135,6 +203,36 @@
       "$valueDark": "#B58FE6",
       "$source": "softPurpleColor.colorset",
       "$description": "Soft purple"
+    },
+    "urgent": {
+      "$value": "#C81E1E",
+      "$valueDark": "#E96D6D",
+      "$source": "urgentColor.colorset",
+      "$description": "위험 — 접종 지연, 고열, 저체온, 지난 분유, 마감 D-n"
+    },
+    "urgentSoft": {
+      "$value": "#FDECEC",
+      "$valueDark": "#E96D6D",
+      "$source": "urgentSoftColor.colorset",
+      "$description": "위험 줄 동그라미 바탕(어두운 화면은 20%)"
+    },
+    "watch": {
+      "$value": "#A04A08",
+      "$valueDark": "#EE8A3C",
+      "$source": "watchColor.colorset",
+      "$description": "살펴볼 것 — 재고 부족, 곧 만료, 겹침, 발열 증가"
+    },
+    "watchSoft": {
+      "$value": "#FDF0DC",
+      "$valueDark": "#EE8A3C",
+      "$source": "watchSoftColor.colorset",
+      "$description": "살펴볼 것 알약 · 동그라미 바탕(어두운 화면은 20%)"
+    },
+    "ink2": {
+      "$value": "#6C6C70",
+      "$valueDark": "#98989F",
+      "$source": "ink2Color.colorset",
+      "$description": "보조 글 — 흰 판 위 5.2:1"
     }
   },
 

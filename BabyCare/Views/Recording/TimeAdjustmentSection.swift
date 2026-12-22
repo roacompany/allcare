@@ -6,7 +6,8 @@ struct TimeAdjustmentSection: View {
     @Environment(ActivityViewModel.self) private var activityVM
     @Environment(BabyViewModel.self) private var babyVM
 
-    var accentColor: Color = .pink
+    /// 시각 그림 · 고친 시각 · 빠른 칩은 진분홍 한 색(디자인 개선 2판).
+    private let accentColor = DS2.Color.accent
     /// 종료 시간 입력을 표시할지 여부 (수유/수면처럼 duration이 있는 활동)
     var showEndTime: Bool = false
     /// 이 창이 쓰는 기록 — 도는 타이머가 이 기록(지금 아기) 것이면 「시작」을 타이머가 켜진 때로 보여 준다.
@@ -71,28 +72,31 @@ struct TimeAdjustmentSection: View {
                     isExpanded.wrappedValue.toggle()
                 }
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Image(systemName: "clock.fill")
-                        .font(.subheadline)
+                        .font(.system(size: 15))
                         .foregroundStyle(accentColor)
+                        .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 8) {
                             Text(isSleep ? "잠든 시각" : "시작")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(.subheadline)
+                                .foregroundStyle(AppColors.ink2)
                             Text(formatTime(shownStart))
-                                .font(.subheadline.weight(.semibold))
+                                .font(.headline)
+                                .monospacedDigit()
                                 .foregroundStyle(vm.isTimeAdjusted ? accentColor : .primary)
                         }
 
                         if showEndTime, let endTime = shownEnd {
-                            HStack(spacing: 4) {
+                            HStack(spacing: 8) {
                                 Text(isSleep ? "깬 시각" : "종료")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .font(.subheadline)
+                                    .foregroundStyle(AppColors.ink2)
                                 Text(formatTime(endTime))
-                                    .font(.subheadline.weight(.semibold))
+                                    .font(.headline)
+                                    .monospacedDigit()
                                     .foregroundStyle(accentColor)
 
                                 if endTime > shownStart {
@@ -118,11 +122,14 @@ struct TimeAdjustmentSection: View {
                     }
 
                     Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
-                        .font(.caption)
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
@@ -203,8 +210,8 @@ struct TimeAdjustmentSection: View {
                 .padding(.vertical, 10)
             }
         }
-        .background(accentColor.opacity(0.06))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .background(BoardSegmentStyle.track)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .padding(.horizontal)
         .id(Self.scrollID)
         // 시각은 종류마다 따로다(모유를 잰 시각이 분유에 섞이지 않게)

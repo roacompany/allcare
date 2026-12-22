@@ -12,7 +12,7 @@ struct FirstRecordGuideCard: View {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
                     .font(.subheadline)
-                    .foregroundStyle(AppColors.primaryAccent)
+                    .foregroundStyle(DS2.Color.accent)
                 Text("기록을 시작해보세요")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
@@ -20,8 +20,8 @@ struct FirstRecordGuideCard: View {
             }
 
             Text("가볍게 한 번이면 충분해요. 기록이 쌓이면 우리 아기의 패턴을 보여드려요.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.footnote)
+                .foregroundStyle(AppColors.ink2)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
@@ -36,7 +36,7 @@ struct FirstRecordGuideCard: View {
                         VStack(spacing: 6) {
                             Image(systemName: type.icon)
                                 .font(.body)
-                                .foregroundStyle(Color(type.color))
+                                .foregroundStyle(Color(type.inkColor))
                             Text(type.displayName)
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(.primary)
@@ -44,8 +44,8 @@ struct FirstRecordGuideCard: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
                         .background(
-                            RoundedRectangle(cornerRadius: 10)
-                                .fill(Color(type.color).opacity(0.12))
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color(type.inkColor).opacity(0.10))
                         )
                     }
                     .buttonStyle(.plain)
@@ -54,10 +54,7 @@ struct FirstRecordGuideCard: View {
             }
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(AppColors.primaryAccent.opacity(0.08))
-        )
+        .boardCard()
         .onAppear {
             guard !didLogShown else { return }
             didLogShown = true

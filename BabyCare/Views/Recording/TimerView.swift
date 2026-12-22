@@ -11,8 +11,8 @@ struct TimerView: View {
     @Environment(AuthViewModel.self) private var authVM
 
     let type: Activity.ActivityType
-    /// Accent colour for the ring and button.
-    var accentColor: Color = .pink
+    /// 원과 단추는 진분홍 한 색(디자인 개선 2판).
+    private let accentColor = DS2.Color.accent
 
     // Local animation state
     @State private var isPulsing = false
@@ -23,14 +23,15 @@ struct TimerView: View {
         if activityVM.recordingDay == nil { timer }
     }
 
+    /// 원 212(진분홍 13% 선 8) 안에 숫자 60/300, 아래 「시작」 연분홍 알약 132×50(시안 기록하기).
     private var timer: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: 20) {
             // ── Circular ring display ──────────────────────────────────────
             ZStack {
                 // Background track
                 Circle()
-                    .stroke(accentColor.opacity(0.12), lineWidth: 10)
-                    .frame(width: 180, height: 180)
+                    .stroke(accentColor.opacity(0.13), lineWidth: 8)
+                    .frame(width: 212, height: 212)
 
                 // Animated ring (only while running)
                 if isActiveTimer {
@@ -40,9 +41,9 @@ struct TimerView: View {
                                 colors: [accentColor.opacity(0.2), accentColor],
                                 center: .center
                             ),
-                            style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                            style: StrokeStyle(lineWidth: 8, lineCap: .round)
                         )
-                        .frame(width: 180, height: 180)
+                        .frame(width: 212, height: 212)
                         .rotationEffect(.degrees(-90))
                         .rotationEffect(.degrees(isPulsing ? 360 : 0))
                         .animation(
@@ -54,16 +55,20 @@ struct TimerView: View {
                 // Time label
                 VStack(spacing: 4) {
                     Text(displayTime)
-                        .font(.system(size: 44, weight: .bold, design: .monospaced))
-                        .foregroundStyle(accentColor)
+                        .font(.system(size: 60, weight: .light))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .contentTransition(.numericText())
 
                     if isActiveTimer {
                         Text("기록 중")
-                            .font(.caption)
-                            .foregroundStyle(accentColor.opacity(0.7))
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(accentColor)
                     }
                 }
+                .frame(width: 180)
             }
             .onAppear {
                 if isActiveTimer {
@@ -75,17 +80,15 @@ struct TimerView: View {
             Button(action: toggleTimer) {
                 HStack(spacing: 8) {
                     Image(systemName: isActiveTimer ? "stop.fill" : "play.fill")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .accessibilityHidden(true)
                     Text(isActiveTimer ? "정지" : startTitle)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.headline)
                 }
                 .padding(.horizontal, 24)
-                .frame(minWidth: 140, minHeight: 50)
-                .background(isActiveTimer ? accentColor : accentColor.opacity(0.15))
+                .frame(minWidth: 132, minHeight: 50)
+                .background(isActiveTimer ? accentColor : AppColors.accentSoft, in: Capsule())
                 .foregroundStyle(isActiveTimer ? .white : accentColor)
-                .clipShape(Capsule())
-                .shadow(color: isActiveTimer ? accentColor.opacity(0.35) : .clear, radius: 8, y: 4)
             }
             .animation(.spring(duration: 0.3), value: isActiveTimer)
             .accessibilityLabel(isActiveTimer ? "타이머 정지. 현재 \(displayTime)" : "타이머 \(startTitle)")
@@ -132,7 +135,7 @@ struct TimerView: View {
 }
 
 #Preview {
-    TimerView(type: .feedingBreast, accentColor: .pink)
+    TimerView(type: .feedingBreast)
         .environment(ActivityViewModel())
         .environment(BabyViewModel())
         .environment(AuthViewModel())

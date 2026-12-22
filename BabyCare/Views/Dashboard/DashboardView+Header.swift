@@ -1,52 +1,49 @@
 import SwiftUI
 
 extension DashboardView {
-    // MARK: - Header
+    // MARK: - Header — 판 위에 크게(시안 2판: 동그라미 48 · 이름 28/700 · 개월 수)
 
-    var headerView: some View {
+    var homeHeader: some View {
         Button {
             if babyVM.babies.count > 1 {
                 showBabySelector = true
             }
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 12) {
                 if let baby = babyVM.selectedBaby {
-                    if let photoURL = baby.photoURL {
-                        CachedAsyncImage(
-                            url: photoURL,
-                            size: CGSize(width: 40, height: 40)
-                        ) {
-                            Text(baby.gender.emoji)
-                                .font(.title3)
-                                .frame(width: 40, height: 40)
-                                .background(Color(.systemGray5))
-                        }
-                        .clipShape(Circle())
-                    } else {
-                        Text(baby.gender.emoji)
-                            .font(.title3)
-                    }
+                    HomeAvatar(baby: baby)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(baby.name)
-                            .font(.headline)
-                            .foregroundStyle(.primary)
+                        HStack(spacing: 6) {
+                            Text(baby.name)
+                                .font(.title.weight(.bold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            if babyVM.babies.count > 1 {
+                                Image(systemName: "chevron.down")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(AppColors.ink2)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                         Text(baby.ageText)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.subheadline)
+                            .foregroundStyle(AppColors.ink2)
                     }
                 } else {
                     Text("아기 선택")
-                        .font(.headline)
+                        .font(.title.weight(.bold))
                         .foregroundStyle(.primary)
                 }
-
-                if babyVM.babies.count > 1 {
-                    Image(systemName: "chevron.down")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Spacer(minLength: 0)
             }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityHint(babyVM.babies.count > 1 ? "다른 아기로 바꾸기" : "")
         .confirmationDialog("아기 선택", isPresented: $showBabySelector, titleVisibility: .visible) {
             ForEach(babyVM.babies) { baby in
                 Button(baby.name) {
@@ -61,65 +58,121 @@ extension DashboardView {
         }
     }
 
-    // MARK: - Alert Banners
+    // MARK: - 급한 판(157) — 접종 지연 · 체온(열 · 저체온) · 유통기한이 지난 분유
 
     @ViewBuilder
-    var alertBannersSection: some View {
-        VStack(spacing: 8) {
-            // 접종 지연 알림 (앱 사용 중 실제로 경과한 일정만)
-            if !healthVM.overdueVaccinations.isEmpty {
-                DashboardAlertBanner(
-                    icon: "exclamationmark.triangle.fill",
-                    message: "접종 지연 \(healthVM.overdueVaccinations.count)건",
-                    color: .red
-                )
-            }
-
-            // 앱 사용 전에 지난 접종 — 경고 대신 조용한 기록 안내 (탭하면 접종 목록)
-            if !healthVM.unrecordedPastVaccinations.isEmpty {
-                NavigationLink {
-                    VaccinationListView()
-                } label: {
-                    DashboardAlertBanner(
-                        icon: "syringe",
-                        message: "앱 사용 전 접종 \(healthVM.unrecordedPastVaccinations.count)건 기록하기",
-                        color: AppColors.healthColor
-                    )
+    var urgentCardIfNeeded: some View {
+        let items = HomeUrgency.items(
+            overdueVaccinationCount: healthVM.overdueVaccinations.count,
+            temperature: activityVM.temperatureStatus,
+            expiredFormula: HomeUrgency.expiredFormula(in: productVM.products),
+            now: Date()
+        )
+        if !items.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 { BoardDivider() }
+                    urgentRow(item)
                 }
-                .buttonStyle(.plain)
             }
+            .boardCard()
+        }
+    }
 
-            // 접종 예정 알림
-            if !healthVM.upcomingVaccinations.isEmpty {
-                DashboardAlertBanner(
-                    icon: "syringe.fill",
-                    message: "30일 이내 접종 \(healthVM.upcomingVaccinations.count)건",
-                    color: .orange
-                )
+    @ViewBuilder
+    private func urgentRow(_ item: HomeUrgency.Item) -> some View {
+        switch item.kind {
+        case .overdueVaccinations:
+            NavigationLink {
+                VaccinationListView()
+            } label: {
+                BoardRow(title: item.title, subtitle: item.subtitle, showsChevron: true) {
+                    BoardDisc.urgent(item.icon)
+                }
             }
-
-            // 재고 부족 알림
-            ForEach(productVM.lowStockProducts.prefix(2)) { product in
+            .buttonStyle(.plain)
+        case .temperature:
+            // 누르지 않는 줄(시안) — 알리기만 한다.
+            BoardRow(title: item.title, subtitle: item.subtitle) {
+                BoardDisc.urgent(item.icon)
+            }
+            .accessibilityElement(children: .combine)
+        case let .expiredFormula(productId):
+            if let product = productVM.products.first(where: { $0.id == productId }) {
                 NavigationLink {
                     ProductDetailView(product: product)
                 } label: {
-                    DashboardAlertBanner(
-                        icon: "bag.fill",
-                        message: "재고 부족: \(product.name)",
-                        color: AppColors.temperatureColor
-                    )
+                    BoardRow(title: item.title, subtitle: item.subtitle, showsChevron: true) {
+                        BoardDisc.urgent(item.icon)
+                    }
                 }
                 .buttonStyle(.plain)
             }
+        }
+    }
 
-            // 유통기한 임박 알림
-            if !productVM.expiringSoonProducts.isEmpty {
-                DashboardAlertBanner(
-                    icon: "clock.badge.exclamationmark.fill",
-                    message: "유통기한 임박 \(productVM.expiringSoonProducts.count)건",
-                    color: .yellow
-                )
+    // MARK: - 다른 안내(156) — 관심 항목 아래 한 판. 줄마다 눌러서 그곳으로 간다.
+
+    @ViewBuilder
+    var otherNoticesCardIfNeeded: some View {
+        let notices = homeNotices
+        if !notices.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(notices.enumerated()), id: \.element.id) { index, notice in
+                    if index > 0 { BoardDivider() }
+                    noticeRow(notice)
+                }
             }
+            .boardCard()
+        }
+    }
+
+    private var homeNotices: [HomeNotice] {
+        var out: [HomeNotice] = []
+        let unrecorded = healthVM.unrecordedPastVaccinations.count
+        if unrecorded > 0 { out.append(.unrecordedVaccinations(unrecorded)) }
+        let upcoming = healthVM.upcomingVaccinations.count
+        if upcoming > 0 { out.append(.upcomingVaccinations(upcoming)) }
+        // 지난 분유는 급한 판에 있다 — 나머지 곧 지나는 · 지난 용품을 두 개까지(재고 부족 띠는 재주문 판 하나로).
+        let expiring = HomeUrgency.noticeProducts(in: productVM.products)
+        for (index, product) in expiring.shown.enumerated() {
+            // 두 줄까지 — 남은 수는 마지막 줄에(「… 외 2건」 · 빠지는 용품 0)
+            out.append(.expiring(product, more: index == expiring.shown.count - 1 ? expiring.more : 0))
+        }
+        return out
+    }
+
+    @ViewBuilder
+    private func noticeRow(_ notice: HomeNotice) -> some View {
+        switch notice {
+        case let .unrecordedVaccinations(count):
+            NavigationLink {
+                VaccinationListView()
+            } label: {
+                BoardRow(title: "앱 사용 전 접종 \(count)건 기록하기", showsChevron: true) {
+                    BoardDisc.accent("syringe.fill")
+                }
+            }
+            .buttonStyle(.plain)
+        case let .upcomingVaccinations(count):
+            NavigationLink {
+                VaccinationListView()
+            } label: {
+                BoardRow(title: "30일 이내 접종 \(count)건", showsChevron: true) {
+                    BoardDisc.accent("syringe.fill")
+                }
+            }
+            .buttonStyle(.plain)
+        case let .expiring(product, more):
+            NavigationLink {
+                ProductDetailView(product: product)
+            } label: {
+                BoardRow(title: product.isExpired ? "유통기한이 지난 용품" : "유통기한 임박",
+                         subtitle: HomeNotice.expiryLine(product, more: more), showsChevron: true) {
+                    BoardDisc.watch("clock.badge.exclamationmark.fill")
+                }
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -131,48 +184,36 @@ extension DashboardView {
             NavigationLink {
                 ProductListView()
             } label: {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "cart.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(.orange)
-                        Text("재주문 필요")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                        Spacer()
-                        Text("\(productVM.lowStockProducts.count)개 용품의 재고가 부족합니다")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                VStack(alignment: .leading, spacing: 0) {
+                    BoardRow(title: "재주문 필요",
+                             subtitle: "\(productVM.lowStockProducts.count)개 용품의 재고가 부족합니다",
+                             showsChevron: true) {
+                        BoardDisc.watch("cart.fill")
                     }
-
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(spacing: 0) {
                         ForEach(productVM.lowStockProducts.prefix(3)) { product in
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(Color.orange.opacity(0.6))
-                                    .frame(width: 5, height: 5)
+                            HStack(spacing: 12) {
                                 Text(product.name)
-                                    .font(.caption.weight(.medium))
+                                    .font(.subheadline)
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
-                                Spacer()
+                                Spacer(minLength: 8)
                                 if let remaining = product.remainingQuantity {
                                     Text("\(remaining)\(product.effectiveUnit.displayName) 남음")
-                                        .font(.caption)
-                                        .foregroundStyle(.orange)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(AppColors.watch)
+                                        .monospacedDigit()
                                 }
                             }
+                            .padding(.vertical, 5)
                         }
                     }
+                    .padding(.leading, Board.dividerInset)
+                    .padding(.trailing, 16)
+                    .padding(.top, -4)
+                    .padding(.bottom, 12)
                 }
-                .padding(14)
-                .background(
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(Color.orange.opacity(0.08))
-                )
+                .boardCard()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("재주문 필요. \(productVM.lowStockProducts.count)개 용품의 재고가 부족합니다.")
@@ -185,32 +226,12 @@ extension DashboardView {
         NavigationLink {
             AIAdviceView()
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "bubble.left.and.text.bubble.right.fill")
-                    .font(.title3)
-                    .foregroundStyle(.purple)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("AI 육아 조언")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.primary)
-                    Text("궁금한 점을 물어보세요")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+            BoardRow(title: "AI 육아 조언", subtitle: "궁금한 점을 물어보세요", showsChevron: true) {
+                BoardDisc(icon: "bubble.left.and.text.bubble.right.fill", ink: .purple)
             }
-            .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(Color.purple.opacity(0.06))
-            )
+            .boardCard()
         }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Sound Shortcut
@@ -221,85 +242,100 @@ extension DashboardView {
         return Group {
             if player.isPlaying, let sound = player.currentSound {
                 // 재생 중: 미니 플레이어
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(Color.blue.opacity(0.15))
-                            .frame(width: 42, height: 42)
-                        Image(systemName: sound.icon)
-                            .font(.system(size: 18))
-                            .foregroundStyle(.blue)
-                            .symbolEffect(.pulse, isActive: true)
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(sound.name)
-                            .font(.subheadline.weight(.medium))
-                        if let timer = player.timerText {
-                            Text("타이머 \(timer)")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                        } else {
-                            Text("재생 중")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                BoardRow(title: sound.name,
+                         subtitle: player.timerText.map { "타이머 \($0)" } ?? "재생 중",
+                         subtitleColor: player.timerText == nil ? AppColors.ink2 : AppColors.watch) {
+                    BoardDisc(icon: sound.icon, ink: .blue)
+                        .symbolEffect(.pulse, isActive: true)
+                } trailing: {
+                    HStack(spacing: 4) {
+                        Button { player.togglePlayPause() } label: {
+                            Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                                .font(.system(size: 32))
+                                .foregroundStyle(.blue)
+                                .frame(width: 44, height: 44)
                         }
-                    }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(player.isPlaying ? "일시 정지" : "재생")
 
-                    Spacer()
-
-                    Button { player.togglePlayPause() } label: {
-                        Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                            .font(.system(size: 32))
-                            .foregroundStyle(.blue)
+                        Button { player.stop() } label: {
+                            Image(systemName: "stop.circle.fill")
+                                .font(.system(size: 32))
+                                .foregroundStyle(AppColors.ink2)
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("멈춤")
                     }
-                    .buttonStyle(.plain)
-
-                    Button { player.stop() } label: {
-                        Image(systemName: "stop.circle.fill")
-                            .font(.system(size: 32))
-                            .foregroundStyle(.red.opacity(0.7))
-                    }
-                    .buttonStyle(.plain)
                 }
-                .padding(14)
-                .background(
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(Color.blue.opacity(0.06))
-                )
+                .boardCard()
             } else {
                 // 미재생: 소리 바로가기
                 NavigationLink {
                     SoundPlayerView()
                 } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "speaker.wave.2.fill")
-                            .font(.title3)
-                            .foregroundStyle(.blue)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("아기 소리")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.primary)
-                            Text("백색소음, 자장가 등")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Spacer()
-
-                        Image(systemName: "chevron.right")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
+                    BoardRow(title: "아기 소리", subtitle: "백색소음, 자장가 등", showsChevron: true) {
+                        BoardDisc(icon: "speaker.wave.2.fill", ink: .blue)
                     }
-                    .padding(14)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14)
-                            .fill(Color.blue.opacity(0.06))
-                    )
+                    .boardCard()
                 }
+                .buttonStyle(.plain)
             }
         }
     }
+}
 
+/// 다른 안내 판의 한 줄(156).
+enum HomeNotice: Identifiable {
+    case unrecordedVaccinations(Int)
+    case upcomingVaccinations(Int)
+    case expiring(BabyProduct, more: Int)
+
+    var id: String {
+        switch self {
+        case .unrecordedVaccinations: "unrecorded"
+        case .upcomingVaccinations: "upcoming"
+        case let .expiring(product, _): "expiring-\(product.id)"
+        }
+    }
+
+    /// 마지막 줄 — 남은 것이 있으면 「… 외 2건」.
+    static func expiryLine(_ product: BabyProduct, more: Int) -> String {
+        more > 0 ? "\(expiryLine(product)) 외 \(more)건" : expiryLine(product)
+    }
+
+    /// 「순한 물티슈, 12월 25일까지」.
+    static func expiryLine(_ product: BabyProduct) -> String {
+        let until = product.expiryDate.map { "\(DateFormatters.shortDate.string(from: $0))까지" }
+        return [product.name, until].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// 홈 머리의 동그라미(48) — 사진이 있으면 사진, 없으면 이름 첫 글자(시안).
+struct HomeAvatar: View {
+    let baby: Baby
+
+    private var initial: some View {
+        Text(String(baby.name.prefix(1)))
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(DS2.Color.accent)
+            .frame(width: 48, height: 48)
+            .background(Board.surface, in: Circle())
+            .overlay(Circle().stroke(Color.black.opacity(0.06), lineWidth: 0.5))
+    }
+
+    var body: some View {
+        Group {
+            if let photoURL = baby.photoURL {
+                CachedAsyncImage(url: photoURL, size: CGSize(width: 48, height: 48)) {
+                    initial
+                }
+                .frame(width: 48, height: 48)
+                .clipShape(Circle())
+            } else {
+                initial
+            }
+        }
+        .accessibilityHidden(true)
+    }
 }

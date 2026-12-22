@@ -29,7 +29,7 @@ extension ItineraryWalker {
             guard let b = event.booking else { return nil }
             let arrive = b.arrive?.time.map { "\(clock($0)) 도착" }
             home = Itinerary.HomeLine(id: line.id, clock: line.clock, isOpen: line.isOpen, title: flightTitle(b),
-                                      detail: [b.flightLeg, arrive].compactMap { $0 }.joined(separator: " · "))
+                                      detail: [b.flightLeg, arrive].compactMap { $0 }.joined(separator: " · "), mark: .flight)
             if let start = b.depart?.time {
                 home.childNote = baby?.chip(from: start, to: max(start, b.arrive?.time ?? start), verb: "탑승", during: "비행")
             }
@@ -38,22 +38,27 @@ extension ItineraryWalker {
             // 같은 날 떠난 편은 출발 줄에 접혀 있다.
             if b.depart?.dayKey(calendar) == b.arrive?.dayKey(calendar) || b.depart == nil || b.arrive == nil { return nil }
             home = Itinerary.HomeLine(id: line.id, clock: line.clock, isOpen: line.isOpen,
-                                      title: "\(b.flightNumber ?? "항공편") \(airportName(b.toAirport) ?? "") 도착", detail: b.flightLeg)
+                                      title: "\(b.flightNumber ?? "항공편") \(airportName(b.toAirport) ?? "") 도착", detail: b.flightLeg, mark: .flight)
             home.childNote = b.arrive?.time.flatMap { baby?.chip(at: $0) }
         case .carPickup:
+            home.mark = .car
             home.detail = event.booking?.pickupPlace
             home.childNote = event.time.flatMap { baby?.chip(at: $0) }
         case .move:
+            home.mark = .move
             if let move = event.move {
                 home.childNote = baby?.chip(from: move.startAt, to: move.endAt, verb: "이동", during: "이동")
             }
         case .stayArrive:
+            home.mark = .stay
             home.detail = drive ?? line.detail
             if line.caution != nil { home.childNote = baby?.cautionChip() }
         case .plan:
             home.childNote = event.time.flatMap { baby?.chip(at: $0) }
-        case .checkOut, .carReturn:
-            break
+        case .checkOut:
+            home.mark = .checkOut
+        case .carReturn:
+            home.mark = .car
         }
         return home
     }

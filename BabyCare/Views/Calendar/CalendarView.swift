@@ -27,17 +27,20 @@ struct CalendarView: View {
         NavigationStack {
             ZStack(alignment: .bottomTrailing) {
                 VStack(spacing: 0) {
-                    weekHeader
-                    weekGrid
-                        .padding(.horizontal)
-
-                    Divider()
-                        .padding(.vertical, 6)
+                    // 흰 머리(주 넘기기 · 날짜 칸) 아래로 회색 바탕 — 시안 캘린더
+                    VStack(spacing: 0) {
+                        weekHeader
+                        weekGrid
+                            .padding(.horizontal, 10)
+                    }
+                    .background(Board.surface.ignoresSafeArea(edges: .top))
+                    .overlay(alignment: .bottom) { BoardDivider(inset: 0) }
 
                     dateHeader
 
                     eventsList
                 }
+                .background(Board.page)
 
                 // FAB: 기록 추가
                 addButton

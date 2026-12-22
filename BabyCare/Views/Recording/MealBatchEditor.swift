@@ -68,7 +68,7 @@ struct MealBatchEditor: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
-                SaveBar(isSaving: false, isEnabled: batch != nil, title: "담기", icon: "plus.circle.fill", color: accent) {
+                SaveBar(isSaving: false, isEnabled: batch != nil, title: "담기", icon: "plus.circle.fill") {
                     guard let batch else { return }
                     onAdd(batch)
                     dismiss()

@@ -5,6 +5,7 @@ struct BadgeHomeStrip: View {
     @Environment(AuthViewModel.self) private var authVM
     @Environment(BabyViewModel.self) private var babyVM
     @State private var vm = BadgeViewModel()
+    @State private var shownBadge: ShownBadge?
     private let presenter = AppState.shared.badgePresenter
 
     var body: some View {
@@ -34,30 +35,17 @@ struct BadgeHomeStrip: View {
         NavigationLink {
             BadgeGalleryView()
         } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "star.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(AppColors.primaryAccent)
-                Text(LocalizedStringKey("badge.home.empty"))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            BoardRow(title: NSLocalizedString("badge.home.empty", comment: ""), showsChevron: true) {
+                BoardDisc(icon: "star.fill", ink: Color(Activity.ActivityCategory.feeding.inkColor))
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(AppColors.cardBackground)
-            )
+            .boardCard()
         }
         .buttonStyle(.plain)
     }
 
+    /// 받은 배지 — 누르면 언제 받았는지 보이는 창(162 · 갤러리의 BadgeDetailSheet 를 그대로 쓴다).
     private var stripContent: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(LocalizedStringKey("badge.gallery.title"))
                     .font(.subheadline.weight(.semibold))
@@ -65,53 +53,68 @@ struct BadgeHomeStrip: View {
                 NavigationLink {
                     BadgeGalleryView()
                 } label: {
-                    HStack(spacing: 2) {
-                        Text(LocalizedStringKey("badge.home.seeAll"))
-                            .font(.caption)
-                        Image(systemName: "chevron.right")
-                            .font(.caption2)
-                    }
-                    .foregroundStyle(.secondary)
+                    Text(LocalizedStringKey("badge.home.seeAll"))
+                        .font(.subheadline)
+                        .foregroundStyle(DS2.Color.accent)
                 }
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 6) {
                     ForEach(vm.recentBadges, id: \.id) { badge in
                         if let def = BadgeCatalog.definition(id: badge.id) {
-                            VStack(spacing: 4) {
-                                Image(systemName: def.iconSFSymbol)
-                                    .font(.system(size: 26))
-                                    .foregroundStyle(AppColors.primaryAccent)
-                                    .frame(width: 56, height: 56)
-                                    .background(AppColors.cardBackground)
-                                    .clipShape(Circle())
-                                Text(LocalizedStringKey(def.titleKey))
-                                    .font(.caption2)
-                                    .lineLimit(1)
-                                    .frame(width: 60)
+                            Button {
+                                shownBadge = ShownBadge(definition: def, badge: badge)
+                            } label: {
+                                VStack(spacing: 6) {
+                                    Image(systemName: def.iconSFSymbol)
+                                        .font(.system(size: 24))
+                                        .foregroundStyle(DS2.Color.accent)
+                                        .frame(width: 56, height: 56)
+                                        .background(AppColors.accentSoft, in: Circle())
+                                    Text(LocalizedStringKey(def.titleKey))
+                                        .font(.caption2)
+                                        .foregroundStyle(.primary)
+                                        .multilineTextAlignment(.center)
+                                        .lineLimit(2)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .frame(width: 72)
+                                }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                     NavigationLink {
                         BadgeGalleryView()
                     } label: {
-                        VStack(spacing: 4) {
+                        VStack(spacing: 6) {
                             Image(systemName: "ellipsis")
                                 .font(.system(size: 20))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(AppColors.ink2)
                                 .frame(width: 56, height: 56)
-                                .background(
-                                    Circle().stroke(Color.secondary.opacity(0.3), lineWidth: 1)
-                                )
+                                .background(Circle().stroke(Color(.separator), lineWidth: 1))
                             Text(LocalizedStringKey("badge.home.seeAll"))
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(AppColors.ink2)
+                                .frame(width: 72)
                         }
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
+        .padding(14)
+        .boardCard()
+        .sheet(item: $shownBadge) { shown in
+            BadgeDetailSheet(definition: shown.definition, earned: shown.badge, stats: vm.stats)
+                .presentationDetents([.medium])
+        }
     }
+}
 
+/// 홈에서 누른 배지 하나.
+private struct ShownBadge: Identifiable {
+    let definition: BadgeCatalog.Definition
+    let badge: Badge
+    var id: String { badge.id }
 }

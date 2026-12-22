@@ -203,9 +203,10 @@ struct HighlightDetailSheet: View {
 
     private func iconName(for category: InsightCategory) -> String {
         switch category {
-        case .feeding: return "fork.knife"
-        case .sleep:   return "moon.zzz.fill"
-        case .diaper:  return "drop.fill"
+        // 105 — 묶음 그림은 Activity.ActivityCategory.icon 한 곳(수유 병 · 기저귀 습기)
+        case .feeding: return Activity.ActivityCategory.feeding.icon
+        case .sleep:   return Activity.ActivityCategory.sleep.icon
+        case .diaper:  return Activity.ActivityCategory.diaper.icon
         case .health:  return "heart.fill"
         }
     }

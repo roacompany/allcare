@@ -133,7 +133,7 @@ struct NotificationSettingsView: View {
             Section {
                 Toggle(isOn: $pumpExpiryAlertEnabled) {
                     HStack(spacing: 10) {
-                        Image(systemName: "drop.fill")
+                        Image(systemName: Activity.ActivityCategory.pumping.icon)
                             .font(.body)
                             .foregroundStyle(AppColors.pumpingColor)
                             .frame(width: 24)

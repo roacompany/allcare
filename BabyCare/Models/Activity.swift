@@ -133,7 +133,7 @@ struct Activity: Identifiable, Codable, Hashable {
             case .bath: "bathtub.fill"
             case .temperature: "thermometer.medium"
             case .medication: "pills.fill"
-            case .feedingPumping: "drop.fill"
+            case .feedingPumping: "refrigerator.fill"           // 유축 = 냉장고(105 · 소변 물방울과 갈라 본다)
             case .unknown: "questionmark.circle"
             }
         }
@@ -166,6 +166,22 @@ struct Activity: Identifiable, Codable, Hashable {
             case .temperature: "temperatureEmphasisColor"
             case .medication: "medicationEmphasisColor"
             case .feedingPumping: "pumpingEmphasisColor"
+            case .unknown: "neutralGrayColor"
+            }
+        }
+
+        /// 그림 색 자산 이름 — 동그라미 안 그림(바탕은 이 색 10%). 디자인 개선 2판(2026-12-22).
+        var inkColor: String {
+            switch self {
+            case .feedingBreast, .feedingBottle: "feedingInkColor"
+            case .feedingSolid, .feedingSnack: "solidInkColor"
+            case .sleep: "sleepInkColor"
+            case .diaperWet: "diaperInkColor"
+            case .diaperDirty, .diaperBoth: "diaperDirtyInkColor"
+            case .bath: "bathInkColor"
+            case .temperature: "temperatureInkColor"
+            case .medication: "medicationInkColor"
+            case .feedingPumping: "pumpingInkColor"
             case .unknown: "neutralGrayColor"
             }
         }
@@ -259,6 +275,32 @@ struct Activity: Identifiable, Codable, Hashable {
             case .health: "건강"
             case .pumping: "유축"
             case .unknown: "앱 업데이트가 필요한 기록"
+            }
+        }
+
+        /// 묶음 그림 — 앱 화면은 이것만 쓴다(105: 수유는 어디서나 병, 유축은 냉장고).
+        var icon: String {
+            switch self {
+            case .feeding: "waterbottle.fill"
+            case .solid: "fork.knife"
+            case .sleep: "moon.zzz.fill"
+            case .diaper: "humidity.fill"
+            case .health: "heart.fill"
+            case .pumping: "refrigerator.fill"
+            case .unknown: "questionmark.circle"
+            }
+        }
+
+        /// 묶음 그림 색 자산 이름(동그라미 안 그림).
+        var inkColor: String {
+            switch self {
+            case .feeding: "feedingInkColor"
+            case .solid: "solidInkColor"
+            case .sleep: "sleepInkColor"
+            case .diaper: "diaperInkColor"
+            case .health: "healthInkColor"
+            case .pumping: "pumpingInkColor"
+            case .unknown: "neutralGrayColor"
             }
         }
 

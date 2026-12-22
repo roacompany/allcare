@@ -38,7 +38,7 @@ struct NextFeedingWidgetView: View {
         VStack(alignment: .leading, spacing: 8) {
             // 헤더
             HStack(spacing: 4) {
-                Image(systemName: "cup.and.saucer.fill")
+                Image(systemName: WidgetCategoryIcon.feeding)
                     .font(.caption2)
                     .foregroundStyle(WidgetColors.feeding(colorScheme))
                 Text(NSLocalizedString("widget.nextFeeding.label", comment: ""))
@@ -94,7 +94,7 @@ struct NextFeedingWidgetView: View {
             // Left: 다음 수유
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 4) {
-                    Image(systemName: "cup.and.saucer.fill")
+                    Image(systemName: WidgetCategoryIcon.feeding)
                         .foregroundStyle(WidgetColors.feeding(colorScheme))
                     Text(NSLocalizedString("widget.nextFeeding.label", comment: ""))
                         .font(.caption.weight(.semibold))

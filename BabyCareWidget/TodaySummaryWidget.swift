@@ -51,7 +51,7 @@ struct TodaySummaryWidgetView: View {
 
             // 수유
             summaryRow(
-                icon: "cup.and.saucer.fill",
+                icon: WidgetCategoryIcon.feeding,
                 color: WidgetColors.feeding(colorScheme),
                 value: String(
                     format: NSLocalizedString("widget.count.times", comment: ""),
@@ -62,7 +62,7 @@ struct TodaySummaryWidgetView: View {
 
             // 수면
             summaryRow(
-                icon: "moon.zzz.fill",
+                icon: WidgetCategoryIcon.sleep,
                 color: WidgetColors.sleep(colorScheme),
                 value: entry.sleepDurationFormatted,
                 label: NSLocalizedString("widget.summary.sleep", comment: "")
@@ -70,7 +70,7 @@ struct TodaySummaryWidgetView: View {
 
             // 기저귀
             summaryRow(
-                icon: "humidity.fill",
+                icon: WidgetCategoryIcon.diaper,
                 color: WidgetColors.diaper(colorScheme),
                 value: String(
                     format: NSLocalizedString("widget.count.times", comment: ""),
@@ -104,7 +104,7 @@ struct TodaySummaryWidgetView: View {
             // 요약 카드 3개
             HStack(spacing: 10) {
                 summaryCard(
-                    icon: "cup.and.saucer.fill",
+                    icon: WidgetCategoryIcon.feeding,
                     color: WidgetColors.feeding(colorScheme),
                     title: NSLocalizedString("widget.summary.feeding", comment: ""),
                     value: String(
@@ -114,14 +114,14 @@ struct TodaySummaryWidgetView: View {
                     sub: entry.intakeText
                 )
                 summaryCard(
-                    icon: "moon.zzz.fill",
+                    icon: WidgetCategoryIcon.sleep,
                     color: WidgetColors.sleep(colorScheme),
                     title: NSLocalizedString("widget.summary.sleep", comment: ""),
                     value: entry.sleepDurationFormatted,
                     sub: nil
                 )
                 summaryCard(
-                    icon: "humidity.fill",
+                    icon: WidgetCategoryIcon.diaper,
                     color: WidgetColors.diaper(colorScheme),
                     title: NSLocalizedString("widget.summary.diaper", comment: ""),
                     value: String(

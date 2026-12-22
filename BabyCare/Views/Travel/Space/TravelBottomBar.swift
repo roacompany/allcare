@@ -27,16 +27,16 @@ enum TravelTab: String, Hashable, CaseIterable, Identifiable {
     }
 }
 
-/// 여행 공간 아래 바(PO 2026-11-05 참고 화면) — 왼쪽 동그란 「←」(베이비케어로) + 떠 있는 둥근 바(홈·일정·예약·준비).
-/// 숫자는 참고 화면 원본(1184px 폭 = 402pt)을 재서 옮겼다: 동그라미·바 높이 61 · 사이 8 · 좌우 20 · 화면 아래에서 22 ·
-/// 고른 칸 = 회색 알약(#F1F1F2 · 위아래 5) · 아이콘 21 · 글자 12. 고른 칸은 굵은 아이콘·글자 + 알약, 나머지도 진한 글자.
+/// 여행 공간 아래 바 — 왼쪽 동그란 「←」(베이비케어로) + 떠 있는 둥근 바(홈·일정·예약·준비).
+/// 숫자 = 디자인 개선 2판 시안 여행 홈: 동그라미·바 높이 64 · 사이 10 · 좌우 14 · 화면 아래에서 22 ·
+/// 고른 칸 = 회색 알약 + 진분홍 아이콘·글자 · 아이콘 20 · 글자 10 굵게(전엔 PO 2026-11-05 참고 화면 61 · 8 · 20).
 struct TravelBottomBar: View {
     @Binding var tab: TravelTab
     let onBack: () -> Void
 
-    static let height: CGFloat = 61
-    static let gap: CGFloat = 8
-    static let side: CGFloat = 20
+    static let height: CGFloat = 64
+    static let gap: CGFloat = 10
+    static let side: CGFloat = 14
     /// 화면 맨 아래에서 바 아래까지(홈 표시줄 위로 겹쳐 뜬다).
     static let screenBottom: CGFloat = 22
 
@@ -50,9 +50,9 @@ struct TravelBottomBar: View {
             Button(action: onBack) {
                 VStack(spacing: 1) {
                     Image(systemName: "arrow.left")
-                        .font(.system(size: 20, weight: .medium))
+                        .font(.system(size: 18, weight: .medium))
                     Text("나가기")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                 }
                 .foregroundStyle(TravelStyle.ink)
                 .frame(width: Self.height, height: Self.height)
@@ -68,7 +68,7 @@ struct TravelBottomBar: View {
                     tabButton(item)
                 }
             }
-            .padding(5)
+            .padding(4)
             .frame(height: Self.height)
             .travelGlass(in: Capsule())
         }
@@ -81,14 +81,14 @@ struct TravelBottomBar: View {
         return Button {
             tab = item
         } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: 3) {
                 Image(systemName: item.icon)
-                    .font(.system(size: 21, weight: selected ? .medium : .regular))
-                    .frame(height: 25)
+                    .font(.system(size: 20, weight: selected ? .medium : .regular))
+                    .frame(height: 24)
                 Text(item.title)
-                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                    .font(.system(size: 10, weight: .semibold))
             }
-            .foregroundStyle(TravelStyle.ink)
+            .foregroundStyle(selected ? TravelStyle.primary : TravelStyle.ink)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 if selected { Capsule().fill(TravelStyle.tabPill) }

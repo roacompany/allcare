@@ -70,13 +70,13 @@ struct BabyProduct: Identifiable, Codable, Hashable {
         var icon: String {
             switch self {
             case .diaper: "humidity.fill"
-            case .formula: "cup.and.saucer.fill"
+            case .formula: "waterbottle.fill"   // 105 — 분유도 앱 어디서나 병 그림
             case .babyFood: "carrot.fill"
             case .skincare: "drop.fill"
             case .medicine: "pills.fill"
             case .clothes: "tshirt.fill"
             case .toy: "teddybear.fill"
-            case .feeding: "cup.and.saucer"
+            case .feeding: "waterbottle"   // 105 — 수유 용품도 병 그림
             case .bath: "bathtub.fill"
             case .bedding: "bed.double.fill"
             case .gear: "stroller.fill"

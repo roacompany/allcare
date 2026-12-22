@@ -21,7 +21,7 @@ struct SmallWidgetView: View {
 
             if let lastFeeding = entry.lastFeedingTime {
                 HStack(spacing: 4) {
-                    Image(systemName: "cup.and.saucer.fill")
+                    Image(systemName: WidgetCategoryIcon.feeding)
                         .font(.caption2)
                         .foregroundStyle(WidgetColors.feeding(colorScheme))
                     Text(WidgetTimeHelper.timeAgo(lastFeeding, from: entry.date))

@@ -32,7 +32,7 @@
 
 /* Badge UI Common */
 "badge.gallery.title" = "내 배지";
-"badge.home.empty" = "첫 배지를 획득해보세요 🌟";
+"badge.home.empty" = "첫 배지를 획득해보세요";
 "badge.home.seeAll" = "전체 보기";
 "badge.detail.earnedAt" = "획득일";
 "badge.detail.progress" = "진행도";
@@ -64,6 +64,12 @@
 "insight.health.fever.today.sub" = "아기 상태를 주의 깊게 살펴보세요";
 "insight.health.fever.consecutive" = "체온 38도 이상이 %d일 연속입니다";
 "insight.health.fever.consecutive.sub" = "소아과 방문을 고려해보세요";
+"insight.health.fever.past" = "%@ 체온 %@도였어요";
+"insight.health.hypothermia" = "체온 %@도 — 35.5도 이하입니다";
+"insight.health.hypothermia.sub" = "저체온 상태일 수 있으니 즉시 확인하세요";
+"insight.health.hypothermia.past" = "%@ 체온 %@도였어요";
+"insight.health.lastNormal" = "마지막 체온 %@도";
+"insight.health.lastNormal.sub" = "%@ 가장 높았던 체온 %@도";
 
 /* Milestone Insight */
 "insight.milestone.next" = "다음 마일스톤: %@";

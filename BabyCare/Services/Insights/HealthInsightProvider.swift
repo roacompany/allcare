@@ -11,7 +11,8 @@ enum HealthInsightProvider: InsightProvider {
 
         // 1) 발열일
         let prevHighTemp = countHighTempDays(in: prevActs)
-        if let c = makeFeverCandidate(curDays: cur.highTempDays, prevDays: prevHighTemp, weight: ctx.weights.healthFever, sample: ctx.currentDays) {
+        let curFeverDays = ctx.feverDaysThisWeek ?? cur.highTempDays
+        if let c = makeFeverCandidate(curDays: curFeverDays, prevDays: prevHighTemp, weight: ctx.weights.healthFever, sample: ctx.currentDays) {
             out.append(c)
         }
 
@@ -27,9 +28,21 @@ enum HealthInsightProvider: InsightProvider {
     // MARK: - Fever
 
     private static func makeFeverCandidate(curDays: Int, prevDays: Int, weight: Double, sample: Int) -> InsightCandidate? {
-        // 둘 다 0이면 surface 안 함
+        guard let texts = feverTexts(curDays: curDays, prevDays: prevDays) else { return nil }
+        return InsightCandidate(
+            category: .health, metricKey: "health.fever",
+            currentValue: Double(curDays),
+            title: texts.title, detail: texts.detail,
+            changePercent: texts.changePercent, trend: texts.trend,
+            medicalWeight: weight, sampleSize: sample,
+            previousValue: Double(prevDays)
+        )
+    }
+
+    /// 발열 줄의 글과 변화율 — 후보와 홈 화면(지금 센 일수로 다시 쓸 때)이 같이 쓴다(18).
+    /// 둘 다 0이면 nil. prev=0인데 cur>0이면 changePct=무한대 → 점수용 300.
+    static func feverTexts(curDays: Int, prevDays: Int) -> (title: String, detail: String, changePercent: Double, trend: Trend)? {
         guard curDays > 0 || prevDays > 0 else { return nil }
-        // prev=0인데 curDays>0이면 changePct=무한대 → 큰 양수로 강조 (300%)
         let changePct: Double
         if prevDays == 0 {
             changePct = 300
@@ -47,14 +60,7 @@ enum HealthInsightProvider: InsightProvider {
         } else {
             title = "발열일 \(trend == .increasing ? "증가" : "감소")"
         }
-        let detail = "\(prevDays)일 → \(curDays)일 (전주 대비)"
-        return InsightCandidate(
-            category: .health, metricKey: "health.fever",
-            currentValue: Double(curDays),
-            title: title, detail: detail,
-            changePercent: changePct, trend: trend,
-            medicalWeight: weight, sampleSize: sample
-        )
+        return (title, "\(prevDays)일 → \(curDays)일 (전주 대비)", changePct, trend)
     }
 
     // MARK: - Medication
@@ -68,16 +74,23 @@ enum HealthInsightProvider: InsightProvider {
             changePct = (Double(curCount) - Double(prevCount)) / Double(prevCount) * 100
         }
         let trend = Self.trend(for: changePct)
-        let title = trend == .stable
-            ? "약 복용 안정 (\(curCount)회)"
-            : "약 복용 \(Int(abs(changePct).rounded()))% \(trend == .increasing ? "증가" : "감소")"
+        // 지난주 0회면 퍼센트(점수용 200) 대신 횟수로(159 · 「약 복용 1회」)
+        let title: String
+        if prevCount == 0 {
+            title = "약 복용 \(curCount)회"
+        } else if trend == .stable {
+            title = "약 복용 안정 (\(curCount)회)"
+        } else {
+            title = "약 복용 \(Int(abs(changePct).rounded()))% \(trend == .increasing ? "증가" : "감소")"
+        }
         let detail = "\(prevCount)회 → \(curCount)회 (전주 대비)"
         return InsightCandidate(
             category: .health, metricKey: "health.medication",
             currentValue: Double(curCount),
             title: title, detail: detail,
             changePercent: changePct, trend: trend,
-            medicalWeight: weight, sampleSize: sample
+            medicalWeight: weight, sampleSize: sample,
+            previousValue: Double(prevCount)
         )
     }
 

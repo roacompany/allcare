@@ -635,6 +635,12 @@ final class TripHeaderTextTests: XCTestCase {
         XCTAssertEqual(TripHeaderText.badge(trip, today: TS.at(2027, 5, 15, 8), calendar: TS.cal), "다녀왔어요")
     }
 
+    // 디자인 개선 2판 홈 머리 — 날짜와 「4박 5일」을 두 줄로 나눈다.
+    func testHomeHeaderSplitsDatesAndNights() {
+        XCTAssertEqual(TripHeaderText.dates(trip, calendar: TS.cal), "5.10(월)–5.14(금)")
+        XCTAssertEqual(TripHeaderText.nights(trip, calendar: TS.cal), "4박 5일")
+    }
+
     // 263 · 264 — 여행 고르기 메뉴 줄 · 베이비케어 홈 카드 둘째 줄에 아이 이름
     func testTripLines_nameChildAndDates() {
         XCTAssertEqual(TripHeaderText.menuLine(trip, childName: "첫째", calendar: TS.cal), "5.10(월)–5.14(금) · 첫째")
@@ -662,8 +668,8 @@ final class TripHeaderTextTests: XCTestCase {
         XCTAssertEqual(TripDeleteText.move(move, calendar: TS.cal), "교토 숙소에서 오사카 숙소까지, 5.11(화)\n되돌릴 수 없어요.")
     }
 
-    func testHomeDatesAndTabSubtitle() {
-        XCTAssertEqual(TripHeaderText.homeDates(trip, calendar: TS.cal), "5.10(월)–5.14(금) · 4박 5일")
+    // 홈 머리의 날짜와 「4박 5일」은 testHomeHeaderSplitsDatesAndNights 가 본다(2판에서 두 줄로 나눔 · 한 줄 판은 지움).
+    func testTabSubtitle() {
         XCTAssertEqual(TripHeaderText.subtitle(trip, calendar: TS.cal), "오사카·교토 · 5.10(월)–5.14(금)")
     }
 }

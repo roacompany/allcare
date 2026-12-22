@@ -31,6 +31,8 @@ struct InsightCandidate: Identifiable {
     let medicalWeight: Double
     /// 통계적 유의미성 보정용 (현재 주 데이터 일 수 — 0~7).
     let sampleSize: Int
+    /// 지난주 값 — 0이면 화면이 「새로 N회」로 쓴다(159). 점수(changePercent)와는 따로 둔다.
+    var previousValue: Double?
 }
 
 // MARK: - InsightContext
@@ -47,6 +49,8 @@ struct InsightContext {
     /// 비어있으면 anomaly scorer는 0 반환 → hybrid mode가 heuristic으로 fallback.
     /// Phase 1: WeeklyMetricSnapshot에서 로드. Phase 2 ML feature.
     let metricHistory: [String: [Double]]
+    /// 이번 주 발열 일수(오늘 넣음 · `FeverDays`) — 있으면 발열 후보가 이 값을 쓴다(18 · 홈 급한 판과 같은 일수).
+    var feverDaysThisWeek: Int?
 }
 
 // MARK: - InsightProvider

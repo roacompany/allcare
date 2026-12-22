@@ -20,7 +20,7 @@ struct MealRecordView: View {
     var body: some View {
         let fields = Binding(get: { activityVM.mealFields }, set: { activityVM.enterMeal($0) })
         MealForm(kind: $kind, fields: fields, editingId: nil, mealTime: activityVM.formStartTime(for: kind, babyId: babyVM.selectedBaby?.id)) {
-            TimeAdjustmentSection(accentColor: MealStyle.accent, showEndTime: false, recordType: kind)
+            TimeAdjustmentSection(showEndTime: false, recordType: kind)
         }
         .safeAreaInset(edge: .bottom) {
             MealSaveBar(line: MealText.saveLine(fields.wrappedValue, kind: kind), isTimeOnly: fields.wrappedValue.isEmpty,
@@ -664,7 +664,7 @@ struct MealSaveBar: View {
                 .disabled(isSaving)
             } else {
                 SaveButton(isSaving: isSaving, isEnabled: true, title: title, icon: "checkmark.circle.fill",
-                           color: MealStyle.accent, action: action)
+                           action: action)
             }
         }
         .padding(.horizontal)

@@ -648,6 +648,12 @@ final class ItineraryScreensTests: XCTestCase {
         XCTAssertEqual(chips, ["낮잠 14:10과 탑승이 겹쳐요", nil, "밤잠 20:10과 맞닿아요"])
     }
 
+    // 디자인 개선 2판 — 다음 일정 줄마다 앞 그림(편 · 차 · 숙소)이 일정표에서 정해져 온다(화면이 글자로 짐작하지 않게).
+    func testHomeLinesCarryTheirMark() {
+        XCTAssertEqual(F.plan(rhythm: rhythm).days[0].homeLines.map(\.mark), [.flight, .car, .stay])
+        XCTAssertEqual(F.plan().days[4].homeLines.map(\.mark), [.checkOut, .car, .flight])
+    }
+
     func testHomeShowsOpenTimesToo() {
         XCTAssertEqual(home(F.plan(), day: 5), ["미정 오사카 숙소 체크아웃", "10:00 렌터카 반납", "11:55 KE998 간사이 → 인천"])
     }

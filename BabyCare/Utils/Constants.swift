@@ -26,6 +26,16 @@ enum AppColors {
     static let medicationEmphasis = Color("medicationEmphasisColor")
     static let pumpingEmphasis = Color("pumpingEmphasisColor")
 
+    // MARK: - 디자인 개선 2판 (PO 2026-12-22 확정) — 상태 색 · 그림 색
+    // 빨강 = 위험, 주황 = 살펴볼 것, 나머지는 회색(초록 0곳). 옅은 바탕은 어두운 화면에서 20% 로 자산이 낮춘다.
+    static let urgent = Color("urgentColor")
+    static let urgentSoft = Color("urgentSoftColor")
+    static let watch = Color("watchColor")
+    static let watchSoft = Color("watchSoftColor")
+    static let accentSoft = Color("accentSoftColor")
+    /// 보조 글 — 흰 판 위 5.2:1(시스템 secondary 는 3.5:1 이라 그보다 진하다).
+    static let ink2 = Color("ink2Color")
+
     // MARK: - Semantic Colors (Asset Catalog, 다크 모드 대응)
     static let background = Color("backgroundColor")
     static let cardBackground = Color("cardBackground")

@@ -6,7 +6,7 @@ extension PatternReportView {
 
     func feedingSection(_ f: FeedingPattern) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("수유 패턴", systemImage: "cup.and.saucer.fill")
+            Label("수유 패턴", systemImage: Activity.ActivityCategory.feeding.icon)
                 .font(.headline)
                 .foregroundStyle(feedingColor)
 

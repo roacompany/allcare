@@ -30,6 +30,8 @@ struct DashboardView: View {
     @State var showMoreSection = false
     @State private var showPregnancyNote = false
     @State private var showPumpStock = false
+    /// 머리가 위로 밀려났나 — 상태 막대 뒤에 바탕을 깐다(내비게이션 막대를 숨긴 홈만).
+    @State private var isScrolledPastHeader = false
     // 위젯 유도 해제 (C2) — 기기 UI 상태 (사용자 데이터 아님, @AppStorage 허용 선례: OptionalModuleToggleCard)
     @AppStorage(WidgetPromoPolicy.dismissedKey) private var widgetPromoDismissed = false
     // 파트너 초대 유도 해제 (C3) — 동일 성격의 기기 UI 상태
@@ -58,30 +60,36 @@ struct DashboardView: View {
     let sleepColor = AppColors.sleepColor
     let diaperColor = AppColors.diaperColor
 
-    let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 4)
+    /// 빠른 기록 세 칸씩(시안 2판).
+    let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
-    // MARK: - V2 Dashboard Layout
-    // V2.1 정보 위계: highlightTicker 상단 (매일 새 정보) — alertBanners 직후
-    // highlightGrid는 summary 후 (weekly 단위, 한 번 보면 충분)
-    // spacing 14 (V1 20 대비 -30%) + summary 카드 padding 컴팩트
+    // MARK: - 홈 순서 — 디자인 개선 2판(PO 2026-12-22 확정, 시안 `.superpowers/design-refresh-v2/mockup/home.py`)
+    // 급한 것(157: 접종 지연 · 열 · 지난 분유 · 저체온)만 맨 위 한 판, 그 아래 빠른 기록(PO 5번 「가」).
+    // 큰 숫자는 다음 수유 하나. 나머지 안내는 관심 항목 아래로 내린다.
     @ViewBuilder
     private var dashboardV2Layout: some View {
+        homeHeader
+            .onGeometryChange(for: Bool.self) { proxy in
+                proxy.frame(in: .scrollView).minY < -6
+            } action: { scrolled in
+                isScrolledPastHeader = scrolled
+            }
         pregnancyPortalCardIfNeeded
-        alertBannersSection
-        anniversaryIfNeeded
-        welcomeBackIfNeeded
+        urgentCardIfNeeded
         firstRecordGuideIfNeeded
-        highlightTickerOrV1Card
         quickActionsSection
-        tripHomeCardIfNeeded
+        tripAndMilkCardIfNeeded
         // 우리 하루 재설계 중 — 스위치가 꺼져 있으면 카드도, 불러오기(아래 .task)도 없다.
         if FeatureFlags.dayPlanEnabled {
             todayBandCardIfNeeded
         }
-        PumpedMilkStockCard(state: activityVM.pumpInventory) { showPumpStock = true }
         predictionSection
         pregnancyHomeCardIfNeeded
         summaryCardsSection
+        otherNoticesCardIfNeeded
+        anniversaryIfNeeded
+        welcomeBackIfNeeded
+        highlightTickerOrV1Card
         timelineSection
         highlightGridIfNeeded
         insightCardsSection
@@ -90,6 +98,25 @@ struct DashboardView: View {
         partnerInvitePromoIfNeeded
         reorderSummaryCard
         moreDisclosureGroup
+    }
+
+    /// 여행 준비와 유축 재고 — 둘 다 「챙길 것」이라 한 판에 줄로 묶는다(시안). 둘 다 없으면 판도 없다.
+    @ViewBuilder
+    private var tripAndMilkCardIfNeeded: some View {
+        let trip = FeatureFlags.travelEnabled ? tripListVM.nextTrip(today: Date(), calendar: .current) : nil
+        let milk = activityVM.pumpInventory
+        if trip != nil || PumpedMilkStockRow.isVisible(milk) {
+            VStack(spacing: 0) {
+                if let trip {
+                    TripHomeCard(trip: trip, childName: babyVM.babies.first { $0.id == trip.babyId }?.name)
+                }
+                if trip != nil && PumpedMilkStockRow.isVisible(milk) {
+                    BoardDivider()
+                }
+                PumpedMilkStockRow(state: milk) { showPumpStock = true }
+            }
+            .boardCard()
+        }
     }
 
     /// 웰컴백 (C5) — 3~7일 공백 후 복귀 시. 오늘 기록이 생기면 자동 소멸.
@@ -158,17 +185,35 @@ struct DashboardView: View {
         }
     }
 
+    /// 「더보기」 — 진분홍 글과 꺾쇠, 높이 44(시안). 펼치면 AI 조언과 아기 소리.
     private var moreDisclosureGroup: some View {
-        DisclosureGroup(isExpanded: $showMoreSection) {
-            VStack(spacing: 12) {
+        VStack(spacing: 12) {
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) { showMoreSection.toggle() }
+            } label: {
+                HStack {
+                    Text("더보기")
+                        .font(.subheadline)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .rotationEffect(.degrees(showMoreSection ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(DS2.Color.accent)
+                .frame(minHeight: 44)
+                .padding(.horizontal, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(showMoreSection ? "펼침" : "접힘")
+
+            if showMoreSection {
                 aiAdviceShortcut
                 soundShortcutCard
             }
-        } label: {
-            Text("더보기")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
         }
+        .padding(.top, 2)
     }
 
     var body: some View {
@@ -190,31 +235,37 @@ struct DashboardView: View {
 
     private var babyDashboard: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    dashboardV2Layout
+            ZStack(alignment: .top) {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        dashboardV2Layout
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 24)
+                    // 여행 화면에서 돌아올 때(스택 안 pop)도 카드가 다시 읽히게 — 스택 바깥의 .task 는 pop 에 안 돈다.
+                    .onAppear {
+                        Task { await loadTrips() }
+                    }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-                // 여행 화면에서 돌아올 때(스택 안 pop)도 카드가 다시 읽히게 — 스택 바깥의 .task 는 pop 에 안 돈다.
-                .onAppear {
-                    Task { await loadTrips() }
+                .scrollContentBackground(.hidden)
+                .background { HomeWash() }
+                .refreshable {
+                    await loadData()
+                    // 주: AI 요약 캐시는 babycare-admin Vercel Cron + Mac worker가 처리
+                    // (본인 Claude Code Pro 구독). iOS는 Firestore read만 수행.
+                }
+                // 머리가 위로 밀려나면 상태 막대 뒤에 바탕 — 글이 시계 · 배터리와 겹치지 않게.
+                if isScrolledPastHeader {
+                    Color.clear
+                        .frame(height: 0)
+                        .background(.bar, ignoresSafeAreaEdges: .top)
+                        .transition(.opacity)
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(Color(.systemGroupedBackground))
-            .refreshable {
-                await loadData()
-                // 주: AI 요약 캐시는 babycare-admin Vercel Cron + Mac worker가 처리
-                // (본인 Claude Code Pro 구독). iOS는 Firestore read만 수행.
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    headerView
-                }
-            }
+            .animation(.easeOut(duration: 0.15), value: isScrolledPastHeader)
+            // 머리(아기 이름)는 판 위에 크게 그린다 — 홈 첫 화면에서만 막대를 숨긴다. 넘어간 화면은 제 막대를 그린다.
+            .toolbar(.hidden, for: .navigationBar)
         }
         .task {
             await loadData()
@@ -353,7 +404,9 @@ struct DashboardView: View {
                         category: cat,
                         metricKey: match?.metricKey ?? cat.rawValue,
                         sparkline: insightService.sparklineData(for: match?.metricKey ?? cat.rawValue),
-                        changePercent: match?.changePercent ?? 0
+                        changePercent: match?.changePercent ?? 0,
+                        previousValue: match?.previousValue,
+                        currentValue: match?.currentValue ?? 0
                     )
                 }
                 WeeklyHighlightGridContainer(cards: cards)
@@ -378,15 +431,7 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: - 여행 준비 카드
-
-    /// 아직 안 끝난 여행 중 가장 이른 것 하나 — 없으면 카드가 없다(빈 상태에서 PO 가 설정에서 만든다).
-    @ViewBuilder
-    private var tripHomeCardIfNeeded: some View {
-        if FeatureFlags.travelEnabled, let trip = tripListVM.nextTrip(today: Date(), calendar: .current) {
-            TripHomeCard(trip: trip, childName: babyVM.babies.first { $0.id == trip.babyId }?.name)
-        }
-    }
+    // MARK: - 여행 준비 — 아직 안 끝난 여행 중 가장 이른 것 하나(줄은 `tripAndMilkCardIfNeeded` 가 그린다).
 
     /// 여행을 다시 읽는 열쇠(로그인 · 아기) — 수식어 안에 `??` 를 두면 CI(Xcode 26.3)가 body 를 제때 못 푼다(2026-11-08).
     private var tripLoadKey: String { "\(authVM.currentUserId ?? "")|\(babyVM.babies.map(\.id).joined(separator: ","))" }

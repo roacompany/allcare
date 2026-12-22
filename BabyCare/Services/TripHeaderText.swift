@@ -37,11 +37,11 @@ enum TripHeaderText {
         return status(trip, today: today, calendar: calendar)
     }
 
-    /// 홈 머리 둘째 줄(시안 Main) — 「5.10(월)–5.14(금) · 4박 5일」.
-    static func homeDates(_ trip: Trip, calendar: Calendar) -> String {
+    /// 홈 머리 날짜 아래 줄 「4박 5일」(디자인 개선 2판 — 날짜와 줄을 나눈다).
+    static func nights(_ trip: Trip, calendar: Calendar) -> String {
         guard let s = Trip.date(fromDayKey: trip.startDay, calendar: calendar),
               let e = Trip.date(fromDayKey: trip.endDay, calendar: calendar) else { return "" }
-        return "\(dates(trip, calendar: calendar)) · \(TripDateRangeText.nightsDays(start: s, end: e, calendar: calendar))"
+        return TripDateRangeText.nightsDays(start: s, end: e, calendar: calendar)
     }
 
     /// 여행 고르기 메뉴 둘째 줄(263 · 264) — 「5.10(월)–5.14(금) · 첫째」.

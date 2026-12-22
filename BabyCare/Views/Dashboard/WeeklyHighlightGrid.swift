@@ -25,6 +25,9 @@ struct WeeklyHighlightGrid: View, Equatable {
         let sparkline: [Double]
         /// 전주 대비 변화율 (양수=증가, 음수=감소).
         let changePercent: Double
+        /// 지난주 값 · 이번 주 값 — 지난주가 0이면 「새로 N회」(159).
+        var previousValue: Double?
+        var currentValue: Double = 0
     }
 
     // MARK: - Inputs
@@ -107,19 +110,19 @@ private struct HighlightCard: View {
 
     // MARK: - WoW Badge
 
+    /// 오른쪽 글과 색은 InsightTone 하나가 정한다 — 열이 늘면 주황, 나머지는 회색(159 · 시안).
     @ViewBuilder
     private var wowBadge: some View {
-        let pct = card.changePercent
-        if abs(pct) >= 1 {
-            Text("\(pct > 0 ? "↑" : "↓")\(Int(abs(pct).rounded()))%")
+        let tint = InsightTone.tone(metricKey: card.metricKey, changePercent: card.changePercent) == .watch
+            ? AppColors.watch : AppColors.ink2
+        if let text = InsightTone.changeText(metricKey: card.metricKey, previousValue: card.previousValue,
+                                              currentValue: card.currentValue, changePercent: card.changePercent) {
+            Text(text)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(pct > 0 ? Color.green : Color.red)
+                .foregroundStyle(tint)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
-                .background(
-                    Capsule()
-                        .fill((pct > 0 ? Color.green : Color.red).opacity(0.12))
-                )
+                .background(Capsule().fill(tint.opacity(0.12)))
         }
     }
 
@@ -169,9 +172,10 @@ private struct HighlightCard: View {
 
     private func iconName(for category: InsightCategory) -> String {
         switch category {
-        case .feeding: return "fork.knife"
-        case .sleep:   return "moon.zzz.fill"
-        case .diaper:  return "drop.fill"
+        // 105 — 묶음 그림은 Activity.ActivityCategory.icon 한 곳(수유 병 · 기저귀 습기)
+        case .feeding: return Activity.ActivityCategory.feeding.icon
+        case .sleep:   return Activity.ActivityCategory.sleep.icon
+        case .diaper:  return Activity.ActivityCategory.diaper.icon
         case .health:  return "heart.fill"
         }
     }

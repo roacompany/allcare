@@ -48,8 +48,7 @@ final class BabySwitchTests: XCTestCase {
         vm.recentTemperatureActivities = [record(.temperature, of: first)]
         vm.inventoryActivities = [record(.feedingPumping, of: first)]
         let insight = AppState.shared.insight
-        insight.refresh(todayActivities: vm.todayActivities, recentActivities: vm.recentWeekActivities,
-                        recentTemperatureActivities: [], baby: first, pendingMilestones: [])
+        insight.refresh(todayActivities: vm.todayActivities, recentActivities: vm.recentWeekActivities, baby: first, pendingMilestones: [])
         XCTAssertFalse(insight.insights.isEmpty, "앞 아기의 카드가 있다")
         XCTAssertEqual(vm.requestTimerStart(type: .sleep, owner: TimerOwner(dataUserId: "owner-1", babyId: first.id)), .start)
 

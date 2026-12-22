@@ -19,6 +19,8 @@ enum WeeklyInsightService {
         let trend: Trend
         /// 이번 주 metric 값. WeeklyMetricSnapshot 저장 시 사용.
         let currentValue: Double
+        /// 지난주 값(159 「새로 N회」 · 18 발열 일수 다시 쓰기).
+        var previousValue: Double?
     }
 
     // MARK: - Public API
@@ -36,7 +38,8 @@ enum WeeklyInsightService {
         previousActivities: [Activity],
         previousDays: Int,
         currentDays: Int,
-        metricHistory: [String: [Double]] = [:]
+        metricHistory: [String: [Double]] = [:],
+        feverDaysThisWeek: Int? = nil
     ) -> [Insight] {
         let weights = InsightWeights.fromRC()
         let ctx = InsightContext(
@@ -45,7 +48,8 @@ enum WeeklyInsightService {
             previousDays: previousDays,
             weights: weights,
             currentDays: currentDays,
-            metricHistory: metricHistory
+            metricHistory: metricHistory,
+            feverDaysThisWeek: feverDaysThisWeek
         )
         let providers: [InsightProvider.Type] = [
             FeedingInsightProvider.self,
@@ -117,7 +121,36 @@ enum WeeklyInsightService {
             detail: c.detail,
             changePercent: c.changePercent,
             trend: c.trend,
-            currentValue: c.currentValue
+            currentValue: c.currentValue,
+            previousValue: c.previousValue
         )
+    }
+}
+
+// MARK: - 화면에 그릴 글(18 · 159)
+
+extension WeeklyInsightService.Insight {
+    struct Display: Equatable {
+        let title: String
+        let detail: String
+        /// 오른쪽 글(「새로 2일」 · 「↓6%」) — 없으면 nil.
+        let change: String?
+        let tone: InsightTone
+    }
+
+    /// 발열은 지금 센 일수(오늘 넣음)로 다시 쓴다 — 홈 급한 판과 같은 일수(18). 열이 모두 지워지면 nil(줄을 뺀다).
+    func display(liveFeverDays: Int?) -> Display? {
+        if metricKey == "health.fever", let live = liveFeverDays, let previousValue {
+            let prev = Int(previousValue.rounded())
+            guard let texts = HealthInsightProvider.feverTexts(curDays: live, prevDays: prev) else { return nil }
+            return Display(title: texts.title, detail: texts.detail,
+                           change: InsightTone.changeText(metricKey: metricKey, previousValue: previousValue,
+                                                          currentValue: Double(live), changePercent: texts.changePercent),
+                           tone: InsightTone.tone(metricKey: metricKey, changePercent: texts.changePercent))
+        }
+        return Display(title: title, detail: detail,
+                       change: InsightTone.changeText(metricKey: metricKey, previousValue: previousValue,
+                                                      currentValue: currentValue, changePercent: changePercent),
+                       tone: InsightTone.tone(metricKey: metricKey, changePercent: changePercent))
     }
 }

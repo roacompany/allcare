@@ -21,7 +21,7 @@ make screenshots     # 주요 화면 스크린샷 캡처
 ```
 
 - 디자인 토큰: `design/tokens/babycare-tokens.json`
-- ROA 설정: `.roa-design.json` (brand: #FF9FB5)
+- ROA 설정: `.roa-design.json` (brand: #C2375B · 디자인 개선 2판 2026-12-22 — 전엔 #FF9FB5)
 - 위젯 다크모드: `WidgetColors` adaptive enum
 
 ## Build & Deploy (Makefile)
