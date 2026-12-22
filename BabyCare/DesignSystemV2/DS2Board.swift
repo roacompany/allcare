@@ -3,7 +3,7 @@ import SwiftUI
 /// 디자인 개선 2판의 판 부품 — PO 2026-12-22 확정(캔버스 「디자인 개선(안)」 Version 19).
 ///
 /// 시안 = `.superpowers/design-refresh-v2/mockup/common.py`:
-/// 흰 판(모서리 22) 위에 줄(높이 60 · 동그라미 36 · 제목 15/600 · 아래 글 13) 을 쌓고, 줄 사이 선은 왼쪽 62 에서 시작한다.
+/// 흰 판(모서리 22) 위에 줄(높이 60 · 동그라미 36 · 제목 15/600 · 아래 글 12) 을 쌓고, 줄 사이 선은 왼쪽 62 에서 시작한다.
 /// 같은 일은 한 판에 줄로 묶는다. 테두리 0, 그림자는 떠 있는 주인공(`boardHero`)만.
 enum Board {
     static let radius: CGFloat = 22
@@ -190,7 +190,7 @@ struct BoardTitle: View {
     }
 }
 
-/// 줄 아래 글(13 · 회색) — 색을 바꿔 링크(진분홍)나 주의(주황)로도 쓴다.
+/// 줄 아래 글(12 · 회색) — 색을 바꿔 링크(진분홍)나 주의(주황)로도 쓴다.
 struct BoardSubtitle: View {
     let text: String
     var color: Color = AppColors.ink2
@@ -201,13 +201,13 @@ struct BoardSubtitle: View {
 
     var body: some View {
         Text(text)
-            .font(.footnote)
+            .font(.caption)
             .foregroundStyle(color)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// 판 안의 한 줄 — 동그라미 + 제목(15/600) + 아래 글(13) + 오른쪽 + 꺾쇠.
+/// 판 안의 한 줄 — 동그라미 + 제목(15/600) + 아래 글(12) + 오른쪽 + 꺾쇠.
 struct BoardRow<Leading: View, Trailing: View>: View {
     let title: String
     var subtitle: String?
@@ -236,13 +236,13 @@ extension BoardRow where Trailing == EmptyView {
     }
 }
 
-/// 누를 수 있는 줄의 꺾쇠(13 · 옅은 회색).
+/// 누를 수 있는 줄의 꺾쇠(12 · 옅은 회색).
 struct BoardChevron: View {
     var color: Color = Color(.tertiaryLabel)
 
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(.footnote.weight(.semibold))
+            .font(.caption.weight(.semibold))
             .foregroundStyle(color)
             .accessibilityHidden(true)
     }
@@ -250,7 +250,7 @@ struct BoardChevron: View {
 
 // MARK: - 묶음 제목
 
-/// 판 위의 묶음 제목(20/600) — 오른쪽에 진분홍 링크를 둘 수 있다.
+/// 판 위의 묶음 제목(17/600) — 오른쪽에 진분홍 링크를 둘 수 있다.
 struct BoardSectionHeader<Trailing: View>: View {
     let title: String
     @ViewBuilder var trailing: () -> Trailing
@@ -258,12 +258,12 @@ struct BoardSectionHeader<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(.headline)
                 .foregroundStyle(.primary)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             trailing()
-                .font(.subheadline)
+                .font(.footnote)
                 .foregroundStyle(DS2.Color.accent)
         }
         .padding(.horizontal, 4)
@@ -386,12 +386,12 @@ struct BoardSegmented<Value: Hashable>: View {
             VStack(spacing: 5) {
                 if let icon = option.icon {
                     Image(systemName: icon)
-                        .font(.system(size: 21))
+                        .font(.system(size: 20))
                         .foregroundStyle(option.iconColor ?? textColor)
                         .accessibilityHidden(true)
                 }
                 Text(option.label)
-                    .font(.footnote.weight(isOn ? .semibold : .regular))
+                    .font(.caption.weight(isOn ? .semibold : .regular))
                     .foregroundStyle(textColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -400,12 +400,12 @@ struct BoardSegmented<Value: Hashable>: View {
             HStack(spacing: 6) {
                 if let icon = option.icon {
                     Image(systemName: icon)
-                        .font(.system(size: 16))
+                        .font(.system(size: 14))
                         .foregroundStyle(option.iconColor ?? textColor)
                         .accessibilityHidden(true)
                 }
                 Text(option.label)
-                    .font(.subheadline.weight(isOn ? .semibold : .regular))
+                    .font(.caption.weight(isOn ? .semibold : .regular))
                     .foregroundStyle(textColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)

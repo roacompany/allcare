@@ -81,10 +81,10 @@ struct TimeAdjustmentSection: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
                             Text(isSleep ? "잠든 시각" : "시작")
-                                .font(.subheadline)
+                                .font(.caption)
                                 .foregroundStyle(AppColors.ink2)
                             Text(formatTime(shownStart))
-                                .font(.headline)
+                                .font(.subheadline.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(vm.isTimeAdjusted ? accentColor : .primary)
                         }
@@ -92,10 +92,10 @@ struct TimeAdjustmentSection: View {
                         if showEndTime, let endTime = shownEnd {
                             HStack(spacing: 8) {
                                 Text(isSleep ? "깬 시각" : "종료")
-                                    .font(.subheadline)
+                                    .font(.caption)
                                     .foregroundStyle(AppColors.ink2)
                                 Text(formatTime(endTime))
-                                    .font(.headline)
+                                    .font(.subheadline.weight(.semibold))
                                     .monospacedDigit()
                                     .foregroundStyle(accentColor)
 
@@ -122,7 +122,7 @@ struct TimeAdjustmentSection: View {
                     }
 
                     Image(systemName: isExpanded.wrappedValue ? "chevron.up" : "chevron.down")
-                        .font(.footnote.weight(.semibold))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
                 }

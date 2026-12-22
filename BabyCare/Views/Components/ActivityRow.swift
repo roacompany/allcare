@@ -12,7 +12,7 @@ struct ActivityRow: View {
             details
         } trailing: {
             Text(activity.startTime.timeAgo())
-                .font(.footnote)
+                .font(.caption2)
                 .foregroundStyle(AppColors.ink2)
                 .lineLimit(1)
         }
@@ -66,7 +66,7 @@ struct ActivityRow: View {
                 Text(quality.displayName)
             }
         }
-        .font(.footnote)
+        .font(.caption)
         .foregroundStyle(AppColors.ink2)
         .lineLimit(1)
     }

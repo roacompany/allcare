@@ -18,13 +18,13 @@ struct CalendarHospitalRow: View {
             }
             if let purpose = visit.purpose, !purpose.isEmpty {
                 Text(purpose)
-                    .font(.footnote)
+                    .font(.caption)
                     .foregroundStyle(AppColors.ink2)
                     .lineLimit(1)
             }
         } trailing: {
             Text(DateFormatters.shortTime.string(from: visit.visitDate))
-                .font(.footnote)
+                .font(.caption)
                 .monospacedDigit()
                 .foregroundStyle(AppColors.ink2)
         }
@@ -47,7 +47,7 @@ struct CalendarVaccinationRow: View {
             }
             if let hospital = vaccination.hospital, !hospital.isEmpty {
                 Text(hospital)
-                    .font(.footnote)
+                    .font(.caption)
                     .foregroundStyle(AppColors.ink2)
                     .lineLimit(1)
             }
@@ -74,7 +74,7 @@ struct CalendarTodoRow: View {
         BoardRowShell(minHeight: 48, verticalPadding: 6) {
             Button(action: onToggle) {
                 Image(systemName: todo.isCompleted ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 24))
+                    .font(.system(size: 20))
                     .foregroundStyle(todo.isCompleted ? DS2.Color.accent : Color(.tertiaryLabel))
                     .frame(width: 32, height: 32)
                     .contentShape(Rectangle())
@@ -92,7 +92,7 @@ struct CalendarTodoRow: View {
 
                 if let desc = todo.description, !desc.isEmpty {
                     Text(desc)
-                        .font(.footnote)
+                        .font(.caption)
                         .foregroundStyle(AppColors.ink2)
                         .lineLimit(1)
                 }

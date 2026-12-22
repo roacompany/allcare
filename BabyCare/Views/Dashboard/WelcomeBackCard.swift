@@ -13,7 +13,7 @@ struct WelcomeBackCard: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                 Text("가볍게 하나만 기록해도 패턴이 다시 이어져요.")
-                    .font(.footnote)
+                    .font(.caption)
                     .foregroundStyle(AppColors.ink2)
             }
             Spacer()

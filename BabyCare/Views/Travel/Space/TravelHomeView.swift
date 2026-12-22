@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 여행 공간 홈(디자인 개선 2판 시안 여행 홈 · 캔버스 Version 19) — 머리(도시 ⌄ · 수정 · 큰 D-day · 날짜와 「4박 5일」) ·
 /// 오늘 떠나는 편 · 다음 일정(시각 · 동그라미 그림 · 세로 선 · 주황 알림) · 출발 전 할 일 · 아이.
-/// 모양 = 회색 바탕 위 흰 판(TravelCardList) · 판 머리 17 굵게 + 오른쪽 「›」.
+/// 모양 = 회색 바탕 위 흰 판(TravelCardList) · 판 머리 16 굵게 + 오른쪽 「›」.
 struct TravelHomeView: View {
     let vm: TripDetailViewModel
     let trips: [Trip]
@@ -69,7 +69,7 @@ struct TravelHomeView: View {
         }
     }
 
-    // MARK: - 머리(디자인 개선 2판) — 도시 28 굵게 ⌄(여행 고르기) · 오른쪽 진분홍 「수정」 · 큰 D-day 44 + 날짜 17 · 「4박 5일」
+    // MARK: - 머리(디자인 개선 2판) — 도시 22 굵게 ⌄(여행 고르기) · 오른쪽 진분홍 「수정」 · D-day 28 + 날짜 14 · 「4박 5일」
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -108,7 +108,7 @@ struct TravelHomeView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Text(vm.trip.city)
-                            .travelFont(28, .bold, tracking: -0.02)
+                            .travelFont(22, .bold, tracking: -0.02)
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                         Image(systemName: "chevron.down")
@@ -125,7 +125,7 @@ struct TravelHomeView: View {
                     editingInfo = true
                 } label: {
                     Text("수정")
-                        .travelFont(17)
+                        .travelFont(14)
                         .foregroundStyle(TravelStyle.primary)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
@@ -136,18 +136,18 @@ struct TravelHomeView: View {
             }
             HStack(alignment: .center, spacing: 14) {
                 Text(TripHeaderText.badge(vm.trip, today: vm.today, calendar: vm.calendar))
-                    .font(.system(size: 44, weight: .semibold))
+                    .font(.system(size: 28, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(TravelStyle.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(TripHeaderText.dates(vm.trip, calendar: vm.calendar))
-                        .travelFont(17, .semibold)
+                        .travelFont(14)
                         .foregroundStyle(TravelStyle.ink)
                         .monospacedDigit()
                     Text(TripHeaderText.nights(vm.trip, calendar: vm.calendar))
-                        .travelFont(15)
+                        .travelFont(14)
                         .foregroundStyle(TravelStyle.sub)
                 }
                 .layoutPriority(1)
@@ -179,7 +179,7 @@ struct TravelHomeView: View {
         if rows.isEmpty {
             HStack(spacing: 12) {
                 Text(TravelHomeSchedule.emptyText(day: day, today: vm.today, calendar: vm.calendar))
-                    .travelFont(15)
+                    .travelFont(14)
                     .foregroundStyle(TravelStyle.sub)
                 Spacer(minLength: 0)
                 Button {
@@ -187,10 +187,10 @@ struct TravelHomeView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "plus")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                         Text("일정 추가")
                     }
-                    .travelFont(15, .semibold)
+                    .travelFont(14, .semibold)
                     .foregroundStyle(TravelStyle.primary)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
@@ -214,7 +214,7 @@ struct TravelHomeView: View {
                              trailing: "\(summary.openCount)개", action: onShowTasks)
         if rows.isEmpty, summary.pastCount == 0 {
             Text(vm.tasks.isEmpty ? "예약을 추가하면 할 일과 마감이 생겨요." : "할 일을 모두 끝냈어요.")
-                .travelFont(15)
+                .travelFont(14)
                 .foregroundStyle(TravelStyle.sub)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .travelRow(top: 12, bottom: 14)
@@ -253,7 +253,7 @@ struct TravelHomeView: View {
         }
     }
 
-    // MARK: - 아이(디자인 개선 2판) — 판 머리 + 「아이 정보 ›」 · 이름 칸 96 · 15 · 줄 사이 8
+    // MARK: - 아이(디자인 개선 2판) — 판 머리 + 「아이 정보 ›」 · 이름 칸 96 · 14 · 줄 사이 8
 
     @ViewBuilder
     private var childCard: some View {
@@ -292,7 +292,7 @@ struct TravelHomeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 여행 중 아이 칸 — 다음 낮잠(26 굵게 · 「n분 뒤」 파랑) · 띠 아래 다음 수유 · 밤잠 · 「최근 7일 기록으로 계산했어요」.
+    /// 여행 중 아이 칸 — 다음 낮잠(20 굵게 · 「n분 뒤」 파랑) · 띠 아래 다음 수유 · 밤잠 · 「최근 7일 기록으로 계산했어요」.
     /// 「n분 뒤」가 흘러가도록 1분마다 다시 그린다.
     private var childNowCard: some View {
         TimelineView(.everyMinute) { _ in
@@ -312,11 +312,11 @@ struct TravelHomeView: View {
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(nap.clock)
-                                .travelFont(26, .bold, tracking: -0.02)
+                                .travelFont(20, .bold, tracking: -0.02)
                                 .foregroundStyle(TravelStyle.ink)
                                 .monospacedDigit()
                             Text(nap.length)
-                                .travelFont(15)
+                                .travelFont(14)
                                 .foregroundStyle(TravelStyle.body)
                         }
                         .padding(.top, 2)
@@ -358,11 +358,11 @@ struct TravelHomeView: View {
     private func childLine(_ label: String, _ value: String) -> some View {
         GridRow {
             Text(label)
-                .travelFont(15)
+                .travelFont(14)
                 .foregroundStyle(TravelStyle.sub)
                 .frame(width: 96, alignment: .leading)
             Text(value)
-                .travelFont(15)
+                .travelFont(14)
                 .foregroundStyle(TravelStyle.ink)
                 .monospacedDigit()
         }
@@ -375,7 +375,7 @@ struct TravelHomeView: View {
     }
 }
 
-/// 판 머리(디자인 개선 2판) — 17 굵게 · 오른쪽 15 「…›」(일정 전체만 진분홍) · 아래 1px 선 · 판 폭 끝까지.
+/// 판 머리(디자인 개선 2판) — 16 굵게 · 오른쪽 13 「…›」(일정 전체만 진분홍) · 아래 1px 선 · 판 폭 끝까지.
 struct TravelHomeCardHeader: View {
     let title: String
     var trailing: String?
@@ -385,7 +385,7 @@ struct TravelHomeCardHeader: View {
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             Text(title)
-                .travelFont(17, .semibold)
+                .travelFont(16, .semibold)
                 .foregroundStyle(TravelStyle.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
@@ -395,10 +395,10 @@ struct TravelHomeCardHeader: View {
                         Text(trailing)
                             .monospacedDigit()
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(accent ? TravelStyle.primary : Color(.tertiaryLabel))
                     }
-                    .travelFont(15)
+                    .travelFont(13)
                     .foregroundStyle(accent ? TravelStyle.primary : AppColors.ink2)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -457,19 +457,19 @@ struct TravelTimelineRail: View {
     }
 }
 
-/// 아이 알림 알약(시안 주황 · 13 굵게 · 세모 느낌표) — 「낮잠 14:10과 탑승이 겹쳐요」.
+/// 아이 알림 알약(시안 주황 · 12 굵게 · 세모 느낌표) — 「낮잠 14:10과 탑승이 겹쳐요」.
 struct TravelWatchPill: View {
     let text: String
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 12))
+                .font(.system(size: 11))
             Text(text)
                 .monospacedDigit()
                 .multilineTextAlignment(.leading)
         }
-        .travelFont(13, .semibold)
+        .travelFont(12, .semibold)
         .foregroundStyle(AppColors.watch)
         .padding(.vertical, 4)
         .padding(.leading, 7)
@@ -518,7 +518,7 @@ struct TravelHomeStayLine: View {
     }
 }
 
-/// 다음 일정 한 줄(디자인 개선 2판) — 시각 46(15 굵게 · 아래 12 회색) · 동그라미 30 · 제목 15 굵게 · 아래 13 회색 · 주황 알약.
+/// 다음 일정 한 줄(디자인 개선 2판) — 시각 46(14 굵게 · 아래 11 회색) · 동그라미 30 · 제목 15 굵게 · 아래 13 회색 · 주황 알약.
 struct TravelHomeScheduleLine: View {
     let row: Itinerary.HomeLine
     var joinsAbove = false
@@ -528,12 +528,12 @@ struct TravelHomeScheduleLine: View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.clock)
-                    .travelFont(15, .semibold)
+                    .travelFont(14, .bold)
                     .foregroundStyle(row.isOpen ? AppColors.watch : TravelStyle.ink)
                     .monospacedDigit()
                 if let note = row.clockNote {
                     Text(note)
-                        .travelFont(12)
+                        .travelFont(11)
                         .foregroundStyle(TravelStyle.sub)
                 }
             }
@@ -565,7 +565,7 @@ struct TravelHomeScheduleLine: View {
     }
 }
 
-/// 할 일 한 줄(디자인 개선 2판 「출발 전 할 일」) — 체크 24 · 제목 15 굵게 · 회색 담당 칩 + 마감 13 · 오른쪽 D-day 15 굵게(빨강은 마감 3일 전부터).
+/// 할 일 한 줄(디자인 개선 2판 「출발 전 할 일」) — 체크 24 · 제목 15 굵게 · 회색 담당 칩 + 마감 13 · 오른쪽 D-day 14 굵게(빨강은 마감 3일 전부터).
 struct TravelHomeTaskRow: View {
     let task: TripTask
     let state: TripTaskState?
@@ -622,7 +622,7 @@ struct TravelHomeTaskRow: View {
             Spacer(minLength: 8)
             if let d = focusDeadline, !isDone {
                 Text(TripDateText.dDayText(TripTaskOrdering.dDay(to: d.at, now: now, calendar: calendar)))
-                    .travelFont(15, .semibold)
+                    .travelFont(14, .bold)
                     .monospacedDigit()
                     .foregroundStyle(TripTaskOrdering.isUrgent(d.at, now: now, calendar: calendar) ? AppColors.urgent : TravelStyle.ink)
                     .padding(.top, 1)

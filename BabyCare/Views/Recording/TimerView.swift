@@ -23,7 +23,7 @@ struct TimerView: View {
         if activityVM.recordingDay == nil { timer }
     }
 
-    /// 원 212(진분홍 13% 선 8) 안에 숫자 60/300, 아래 「시작」 연분홍 알약 132×50(시안 기록하기).
+    /// 원 212(진분홍 13% 선 8) 안에 숫자 44/300, 아래 「시작」 연분홍 알약 132×50(시안 기록하기).
     private var timer: some View {
         VStack(spacing: 20) {
             // ── Circular ring display ──────────────────────────────────────
@@ -55,7 +55,7 @@ struct TimerView: View {
                 // Time label
                 VStack(spacing: 4) {
                     Text(displayTime)
-                        .font(.system(size: 60, weight: .light))
+                        .font(.system(size: 44, weight: .light))
                         .monospacedDigit()
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -64,7 +64,7 @@ struct TimerView: View {
 
                     if isActiveTimer {
                         Text("기록 중")
-                            .font(.footnote.weight(.semibold))
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(accentColor)
                     }
                 }

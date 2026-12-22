@@ -60,9 +60,6 @@ struct DashboardView: View {
     let sleepColor = AppColors.sleepColor
     let diaperColor = AppColors.diaperColor
 
-    /// 빠른 기록 세 칸씩(시안 2판).
-    let gridColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
-
     // MARK: - 홈 순서 — 디자인 개선 2판(PO 2026-12-22 확정, 시안 `.superpowers/design-refresh-v2/mockup/home.py`)
     // 급한 것(157: 접종 지연 · 열 · 지난 분유 · 저체온)만 맨 위 한 판, 그 아래 빠른 기록(PO 5번 「가」).
     // 큰 숫자는 다음 수유 하나. 나머지 안내는 관심 항목 아래로 내린다.
@@ -193,10 +190,10 @@ struct DashboardView: View {
             } label: {
                 HStack {
                     Text("더보기")
-                        .font(.subheadline)
+                        .font(.footnote)
                     Spacer()
                     Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
+                        .font(.caption.weight(.semibold))
                         .rotationEffect(.degrees(showMoreSection ? 90 : 0))
                         .accessibilityHidden(true)
                 }

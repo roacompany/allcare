@@ -42,7 +42,7 @@ struct PromoDismissButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                .font(.footnote.weight(.semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(AppColors.ink2)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())

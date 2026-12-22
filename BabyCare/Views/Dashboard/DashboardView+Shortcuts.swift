@@ -21,7 +21,7 @@ extension DashboardView {
                             } trailing: {
                                 if let change = line.display.change {
                                     Text(change)
-                                        .font(.footnote.weight(.semibold))
+                                        .font(.caption.weight(.semibold))
                                         .foregroundStyle(line.display.tone == .watch ? AppColors.watch : AppColors.ink2)
                                         .monospacedDigit()
                                 }
@@ -72,10 +72,10 @@ extension DashboardView {
                     Text("다음 수유 예상")
                 } icon: {
                     Image(systemName: overdue ? "exclamationmark.circle.fill" : "clock.fill")
-                        .font(.system(size: 14))
+                        .font(.caption)
                 }
                 .labelStyle(BoardInlineLabelStyle())
-                .font(.footnote.weight(.semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(overdue ? AppColors.urgent : DS2.Color.accent)
 
                 if let predictionText {
@@ -98,7 +98,7 @@ extension DashboardView {
                     (Text("마지막").foregroundStyle(AppColors.ink2)
                      + Text("  ")
                      + Text(HomeLines.lastFeeding(last, now: Date())).foregroundStyle(.primary))
-                        .font(.subheadline)
+                        .font(.caption)
                         .monospacedDigit()
                         .padding(.top, 12)
                 }
@@ -248,7 +248,7 @@ struct WeeklyHighlightLine: Identifiable {
     }
 }
 
-/// 「약 56분 후」 — 숫자는 52, 나머지 글은 22(시안). 숫자가 없는 글(「곧 수유 시간이에요」)은 22 로만.
+/// 「약 56분 후」 — 숫자는 28, 나머지 글은 15(앱스토어 판 관심 항목 숫자 크기 · PO 2026-12-22 「전부 텍스트 크기 줄여야할듯」). 숫자가 없는 글(「곧 수유 시간이에요」)은 15 로만.
 struct PredictionNumber: View {
     let text: String
     var color: Color = .primary
@@ -258,11 +258,11 @@ struct PredictionNumber: View {
             ForEach(Array(ValueRuns.split(text).enumerated()), id: \.offset) { _, run in
                 if !run.number.isEmpty {
                     Text(run.number)
-                        .font(.system(size: 52, weight: .semibold))
+                        .font(.system(size: 28, weight: .semibold))
                 }
                 if !run.unit.isEmpty {
                     Text(run.unit)
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .padding(.leading, run.number.isEmpty ? 0 : 2)
                         .padding(.trailing, 4)
                 }

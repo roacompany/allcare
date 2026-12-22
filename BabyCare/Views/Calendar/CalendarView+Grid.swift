@@ -3,7 +3,7 @@ import SwiftUI
 extension CalendarView {
     // MARK: - Week Header
 
-    /// 주 넘기기 — 진분홍 꺾쇠(44×44) 사이에 주 제목 17/600(시안 캘린더).
+    /// 주 넘기기 — 진분홍 꺾쇠(44×44) 사이에 주 제목 15/600(시안 캘린더).
     var weekHeader: some View {
         HStack(spacing: 0) {
             Button {
@@ -20,7 +20,7 @@ extension CalendarView {
 
             HStack(spacing: 8) {
                 Text(calendarVM.weekTitle)
-                    .font(.headline)
+                    .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(Color.primary)   // 꺾쇠만 진분홍 — 제목은 검정(시안)
 
@@ -69,7 +69,7 @@ extension CalendarView {
             HStack(spacing: 0) {
                 ForEach(weekdays, id: \.self) { day in
                     Text(day)
-                        .font(.footnote)
+                        .font(.caption2.weight(.medium))
                         .foregroundStyle(AppColors.ink2)
                         .frame(maxWidth: .infinity)
                 }
@@ -106,7 +106,7 @@ extension CalendarView {
         } label: {
             VStack(spacing: 5) {
                 Text(DateFormatters.dayOfMonth.string(from: date))
-                    .font(.body.weight(isSelected ? .semibold : .regular))
+                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
                     .monospacedDigit()
                     .foregroundStyle(isSelected ? Color.white : isToday ? DS2.Color.accent : Color.primary)
                     .frame(width: 40, height: 40)

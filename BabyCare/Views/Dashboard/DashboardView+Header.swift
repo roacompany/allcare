@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension DashboardView {
-    // MARK: - Header — 판 위에 크게(시안 2판: 동그라미 48 · 이름 28/700 · 개월 수)
+    // MARK: - Header — 판 위에 크게(시안 2판: 동그라미 48 · 이름 17/600 · 개월 수 12 — 글자는 앱스토어 판 크기 · 2026-12-22)
 
     var homeHeader: some View {
         Button {
@@ -15,24 +15,24 @@ extension DashboardView {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text(baby.name)
-                                .font(.title.weight(.bold))
+                                .font(.headline)
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                             if babyVM.babies.count > 1 {
                                 Image(systemName: "chevron.down")
-                                    .font(.subheadline.weight(.semibold))
+                                    .font(.caption.weight(.semibold))
                                     .foregroundStyle(AppColors.ink2)
                                     .accessibilityHidden(true)
                             }
                         }
                         Text(baby.ageText)
-                            .font(.subheadline)
+                            .font(.caption)
                             .foregroundStyle(AppColors.ink2)
                     }
                 } else {
                     Text("아기 선택")
-                        .font(.title.weight(.bold))
+                        .font(.headline)
                         .foregroundStyle(.primary)
                 }
                 Spacer(minLength: 0)
@@ -194,13 +194,13 @@ extension DashboardView {
                         ForEach(productVM.lowStockProducts.prefix(3)) { product in
                             HStack(spacing: 12) {
                                 Text(product.name)
-                                    .font(.subheadline)
+                                    .font(.caption.weight(.medium))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                 Spacer(minLength: 8)
                                 if let remaining = product.remainingQuantity {
                                     Text("\(remaining)\(product.effectiveUnit.displayName) 남음")
-                                        .font(.subheadline.weight(.semibold))
+                                        .font(.caption.weight(.semibold))
                                         .foregroundStyle(AppColors.watch)
                                         .monospacedDigit()
                                 }

@@ -315,7 +315,7 @@ struct MealForm<TimeRow: View>: View {
             if !warned.isEmpty {
                 Label("\(warned.joined(separator: ", "))\(Self.subjectParticle(warned.last ?? "")) 알레르기로 적어 둔 재료예요",
                       systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.red)
             }
             if isPicking { batchList }
@@ -440,7 +440,7 @@ struct MealForm<TimeRow: View>: View {
                 }
             }
             if !foods.isEmpty {
-                Text("고른 것: " + foods.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary)
+                Text("고른 것: " + foods.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
             }
         }
 
@@ -568,7 +568,7 @@ struct MealSectionTitle: View {
 struct MealHint: View {
     let text: String
     var body: some View {
-        Text(text).font(.footnote).foregroundStyle(.secondary)
+        Text(text).font(.caption).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 12))
@@ -631,7 +631,7 @@ struct MealTab: View {
 
     var body: some View {
         Button(action: action) {
-            Text(text).font(.footnote.weight(.semibold))
+            Text(text).font(.caption.weight(.semibold))
                 .padding(.horizontal, 12).frame(minHeight: 34)
                 .background(isSelected ? Color.primary.opacity(0.85) : Color(.systemGray6), in: Capsule())
                 .foregroundStyle(isSelected ? Color(.systemBackground) : .secondary)
@@ -651,7 +651,7 @@ struct MealSaveBar: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text(line).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(line).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .accessibilityIdentifier("meal.saveLine")
             if isTimeOnly {
                 Button(action: action) {

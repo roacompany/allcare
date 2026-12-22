@@ -67,14 +67,14 @@ struct BreastSidePicker: View {
     }
 }
 
-/// 방향 칸 위의 작은 제목 — 13/600 회색 + 그림(시안 「수유 방향」).
+/// 방향 칸 위의 작은 제목 — 12/600 회색 + 그림(시안 「수유 방향」).
 struct RecordFieldLabel: View {
     let title: String
     let icon: String
 
     var body: some View {
         Label(title, systemImage: icon)
-            .font(.footnote.weight(.semibold))
+            .font(.caption.weight(.semibold))
             .foregroundStyle(AppColors.ink2)
             .labelStyle(RecordFieldLabelStyle())
     }
