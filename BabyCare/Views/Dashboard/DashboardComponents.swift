@@ -6,7 +6,7 @@ import SwiftUI
 // MARK: - Quick Action Button
 
 /// 「빠른 기록」 한 칸 — 칸 없이 동그라미 44 와 이름(12/600)만 둔다. 한 줄에 다섯 칸(`QuickActionGrid`).
-/// 동그라미 밑에 흰 바탕을 깔아 색은 전과 같다(PO 2026-12-22 「빠른기록에 흰 네모배경 없어도 되지 않나? … 그냥 좀 밀도있게 놓는게 좋지 않을나요?」).
+/// 동그라미는 흰 바탕에 종류 색 그림(PO 2026-12-22 「빠른기록에 흰 네모배경 없어도 되지 않나? … 그냥 좀 밀도있게 놓는게 좋지 않을나요?」 · 「전체적인 색상이 너무 ai 같지 않는지?」).
 struct QuickActionButton: View {
     let label: String
     let icon: String
@@ -39,8 +39,7 @@ struct QuickActionButton: View {
             Task { await action() }
         } label: {
             VStack(spacing: 6) {
-                BoardDisc(icon: icon, ink: ink, size: 44, pointSize: 19)
-                    .background(Board.surface, in: Circle())
+                BoardDisc(icon: icon, ink: ink, background: Board.surface, size: 44, pointSize: 19)
                     .overlay(alignment: .bottomTrailing) {
                         // 소변+대변 표시 — 대변 칸과 그림·색이 같아(SF 한계) 작은 물방울로 가른다(2026-08-20 재작업).
                         if showsBothBadge {
@@ -204,16 +203,11 @@ struct TimelineRow: View {
 
 // MARK: - Home Wash
 
-/// 홈 맨 위의 옅은 분홍 — 위 330 에서 판 바탕으로 사라진다(시안). 어두운 화면에서는 같은 분홍의 20%.
+/// 홈 바탕 — 다른 탭과 같은 판 바탕 한 색(위에서 번지던 분홍은 뺐다 · PO 2026-12-22 「근데 전체적인 색상이 너무 ai 같지 않는지?」).
 struct HomeWash: View {
     var body: some View {
-        ZStack(alignment: .top) {
-            Board.page
-            LinearGradient(colors: [AppColors.accentSoft, AppColors.accentSoft.opacity(0)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: 330)
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
+        Board.page
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
     }
 }

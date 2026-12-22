@@ -49,7 +49,7 @@ struct BoardDivider: View {
 
 // MARK: - 동그라미 그림
 
-/// 동그라미 안의 그림 — 바탕은 그림 색 10%(어두운 화면 22%).
+/// 동그라미 안의 그림 — 바탕은 회색 한 가지, 색은 그림에만. 연한 색 바탕은 급한 것(빨강) · 살펴볼 것(주황)만(PO 2026-12-22 「근데 전체적인 색상이 너무 ai 같지 않는지?」).
 struct BoardDisc: View {
     let icon: String
     let ink: Color
@@ -57,14 +57,12 @@ struct BoardDisc: View {
     var size: CGFloat = 36
     var pointSize: CGFloat = 17
 
-    @Environment(\.colorScheme) private var scheme
-
     var body: some View {
         Image(systemName: icon)
             .font(.system(size: pointSize, weight: .regular))
             .foregroundStyle(ink)
             .frame(width: size, height: size)
-            .background(background ?? ink.opacity(scheme == .dark ? 0.22 : 0.10), in: Circle())
+            .background(background ?? Color(.tertiarySystemFill), in: Circle())
             .accessibilityHidden(true)
     }
 }
@@ -90,9 +88,9 @@ extension BoardDisc {
         BoardDisc(icon: icon, ink: AppColors.watch, background: AppColors.watchSoft)
     }
 
-    /// 진분홍 줄(여행 · 기록 안내).
+    /// 진분홍 그림 줄(여행 · 기록 안내) — 바탕은 다른 줄과 같은 회색.
     static func accent(_ icon: String) -> BoardDisc {
-        BoardDisc(icon: icon, ink: DS2.Color.accent, background: AppColors.accentSoft)
+        BoardDisc(icon: icon, ink: DS2.Color.accent)
     }
 }
 
