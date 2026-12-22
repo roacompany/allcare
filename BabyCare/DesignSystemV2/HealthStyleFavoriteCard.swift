@@ -3,9 +3,9 @@ import SwiftUI
 /// 홈 「관심 항목」 칸 — 디자인 개선 2판(PO 2026-12-22 확정, 시안 `.superpowers/design-refresh-v2/mockup/home.py`).
 ///
 /// - 흰 칸, 모서리 20, 높이 124 이상, 안 여백 14 — 두 칸씩 나란히 놓는다.
-/// - 위 줄: 그림 14(묶음 색) + 이름 13/600(진한 글자색 — 흰 바탕에서 읽히게, 162) + 꺾쇠 11.
-/// - 숫자 30/600, 단위 15(회색). 「5시간 0분」처럼 단위가 사이에 끼면 숫자마다 나눠 그린다.
-/// - 아래 글 13(회색) 두 줄까지(150 에서 글이 길어진다).
+/// - 위 줄: 그림 13(묶음 색) + 이름 13/600(진한 글자색 — 흰 바탕에서 읽히게, 162) + 꺾쇠 11.
+/// - 숫자 28/600, 단위 13(회색). 「5시간 0분」처럼 단위가 사이에 끼면 숫자마다 나눠 그린다.
+/// - 아래 글 11(회색) 두 줄까지(150 에서 글이 길어진다).
 struct HealthStyleFavoriteCard: View {
     let icon: String
     let title: String
@@ -53,7 +53,7 @@ struct HealthStyleFavoriteCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
                 Image(systemName: icon)
-                    .font(.system(size: 14, weight: .regular))
+                    .font(.system(size: 13, weight: .regular))
                     .foregroundStyle(tint)
                     .accessibilityHidden(true)
                 Text(title)
@@ -69,11 +69,11 @@ struct HealthStyleFavoriteCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
                         Text(run.number)
-                            .font(.system(size: 30, weight: .semibold))
+                            .font(.system(size: 28, weight: .semibold))
                             .foregroundStyle(.primary)
                         if !run.unit.isEmpty {
                             Text(run.unit)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(AppColors.ink2)
                                 .padding(.leading, 2)
                                 .padding(.trailing, 4)
@@ -86,7 +86,7 @@ struct HealthStyleFavoriteCard: View {
                 .padding(.top, 14)
                 if let supporting {
                     Text(supporting)
-                        .font(.footnote)
+                        .font(.caption2)
                         .foregroundStyle(AppColors.ink2)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -94,7 +94,7 @@ struct HealthStyleFavoriteCard: View {
                 }
                 if let detail {
                     Text(detail)
-                        .font(.footnote)
+                        .font(.caption2)
                         .foregroundStyle(AppColors.ink2)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)

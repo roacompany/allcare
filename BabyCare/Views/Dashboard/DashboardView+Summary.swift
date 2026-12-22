@@ -17,12 +17,8 @@ extension DashboardView {
         VStack(alignment: .leading, spacing: 10) {
             BoardSectionHeader(title: "빠른 기록")
 
-            LazyVGrid(columns: gridColumns, spacing: 8) {
-                ForEach(QuickRecordSettings.enabledTypes, id: \.self) { type in
-                    QuickActionButton(type: type) {
-                        await quickSave(type: type)
-                    }
-                }
+            QuickActionGrid(types: QuickRecordSettings.enabledTypes) { type in
+                await quickSave(type: type)
             }
         }
     }

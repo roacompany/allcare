@@ -5,7 +5,8 @@ import SwiftUI
 
 // MARK: - Quick Action Button
 
-/// 「빠른 기록」 한 칸 — 흰 칸(높이 78 · 모서리 18) 안에 동그라미 38 과 이름(13/600). 세 칸씩 놓는다.
+/// 「빠른 기록」 한 칸 — 칸 없이 동그라미 44 와 이름(12/600)만 둔다. 한 줄에 다섯 칸(`QuickActionGrid`).
+/// 동그라미 밑에 흰 바탕을 깔아 색은 전과 같다(PO 2026-12-22 「빠른기록에 흰 네모배경 없어도 되지 않나? … 그냥 좀 밀도있게 놓는게 좋지 않을나요?」).
 struct QuickActionButton: View {
     let label: String
     let icon: String
@@ -38,7 +39,8 @@ struct QuickActionButton: View {
             Task { await action() }
         } label: {
             VStack(spacing: 6) {
-                BoardDisc(icon: icon, ink: ink, size: 38, pointSize: 17)
+                BoardDisc(icon: icon, ink: ink, size: 44, pointSize: 19)
+                    .background(Board.surface, in: Circle())
                     .overlay(alignment: .bottomTrailing) {
                         // 소변+대변 표시 — 대변 칸과 그림·색이 같아(SF 한계) 작은 물방울로 가른다(2026-08-20 재작업).
                         if showsBothBadge {
@@ -53,15 +55,14 @@ struct QuickActionButton: View {
                         }
                     }
                 Text(label)
-                    .font(.footnote.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 78)
-            .background(Board.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(label) 빠른 기록")
@@ -72,6 +73,23 @@ struct QuickActionButton: View {
                 .onChanged { _ in isPressed = true }
                 .onEnded { _ in isPressed = false }
         )
+    }
+}
+
+/// 「빠른 기록」 칸들 — 한 줄에 다섯 칸. 글자를 아주 크게 하면(접근성 크기) 이름이 잘리지 않게 세 칸.
+struct QuickActionGrid: View {
+    let types: [Activity.ActivityType]
+    let action: (Activity.ActivityType) async -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let count = typeSize.isAccessibilitySize ? 3 : 5
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: count), spacing: 12) {
+            ForEach(types, id: \.self) { type in
+                QuickActionButton(type: type) { await action(type) }
+            }
+        }
     }
 }
 
@@ -102,10 +120,10 @@ struct PumpedMilkStockRow: View {
                             Text("일부가 곧 만료될 수 있어요")
                         } icon: {
                             Image(systemName: "clock.badge.exclamationmark.fill")
-                                .font(.system(size: 12))
+                                .font(.system(size: 11))
                         }
                         .labelStyle(BoardInlineLabelStyle())
-                        .font(.footnote)
+                        .font(.caption)
                         .foregroundStyle(AppColors.watch)
                         BoardSubtitle("유통기한은 초안(참고용)")
                     } else {
@@ -153,7 +171,7 @@ struct TimelineRow: View {
             }
             if let note = activity.note, !note.isEmpty {
                 Text(note)
-                    .font(.footnote)
+                    .font(.caption)
                     .foregroundStyle(AppColors.ink2)
                     .lineLimit(1)
             }
@@ -163,10 +181,10 @@ struct TimelineRow: View {
         } trailing: {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(clock)
-                    .font(.subheadline)
+                    .font(.caption)
                     .foregroundStyle(.primary)
                 Text(ago)
-                    .font(.caption)
+                    .font(.caption2)
                     .foregroundStyle(AppColors.ink2)
             }
             .monospacedDigit()

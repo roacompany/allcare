@@ -20,12 +20,12 @@ struct IntakeTodaySheet: View {
                         .font(.subheadline).foregroundStyle(.secondary)
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("섭취량").font(.footnote.weight(.semibold)).foregroundStyle(AppColors.feedingColor)
+                        Text("섭취량").font(.caption.weight(.semibold)).foregroundStyle(AppColors.feedingColor)
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
-                            Text(intake.totalText).font(.system(size: 34, weight: .semibold, design: .rounded))
-                            Text(intake.unitText).font(.footnote).foregroundStyle(.secondary)
+                            Text(intake.totalText).font(.system(size: 28, weight: .semibold, design: .rounded))
+                            Text(intake.unitText).font(.caption).foregroundStyle(.secondary)
                         }
-                        Text(intake.partsText ?? "오늘 기록 없음").font(.footnote).foregroundStyle(.secondary)
+                        Text(intake.partsText ?? "오늘 기록 없음").font(.caption).foregroundStyle(.secondary)
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -40,14 +40,14 @@ struct IntakeTodaySheet: View {
                     let sources = day.total.topIronSources()
                     if !sources.isEmpty {
                         Text("철분은 " + sources.map { "\($0.name) \(NutrientText.iron($0.iron))" }.joined(separator: ", ") + "에서 왔습니다.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.secondary)
                     }
 
                     weekIron
 
                     if let reference = NutrientReference.text(ageInMonths: babyVM.selectedBaby?.ageInMonths() ?? 0) {
                         Text(reference)
-                            .font(.footnote)
+                            .font(.caption)
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 12))
@@ -70,7 +70,7 @@ struct IntakeTodaySheet: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(value).font(.title3.weight(.semibold).monospacedDigit())
+                Text(value).font(.headline.monospacedDigit())
                 Text(unit).font(.caption2).foregroundStyle(.secondary)
             }
         }

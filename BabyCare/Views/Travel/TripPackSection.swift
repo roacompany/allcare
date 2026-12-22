@@ -97,7 +97,7 @@ struct TripPackSection: View {
         .travelRow()
     }
 
-    /// 아이 짐 한 줄 — 체크 · 제목 · 셈 설명 · 오른쪽 굵은 수(17).
+    /// 아이 짐 한 줄 — 체크 · 제목 · 셈 설명 · 오른쪽 굵은 수(15).
     @ViewBuilder
     private func packRow(_ item: TripPackSummary.Item) -> some View {
         if item.count == nil {
@@ -135,7 +135,7 @@ struct TripPackSection: View {
             Spacer(minLength: 8)
             if let count = item.count {
                 Text(count)
-                    .travelFont(17, .bold)
+                    .travelFont(15, .bold)
                     .monospacedDigit()
                     .foregroundStyle(isDone ? TravelStyle.sub : TravelStyle.ink)
             }

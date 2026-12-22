@@ -54,7 +54,7 @@ struct BadgeHomeStrip: View {
                     BadgeGalleryView()
                 } label: {
                     Text(LocalizedStringKey("badge.home.seeAll"))
-                        .font(.subheadline)
+                        .font(.caption)
                         .foregroundStyle(DS2.Color.accent)
                 }
             }

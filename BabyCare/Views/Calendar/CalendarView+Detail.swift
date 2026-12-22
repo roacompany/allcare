@@ -3,12 +3,12 @@ import SwiftUI
 extension CalendarView {
     // MARK: - Date Header & Daily Summary
 
-    /// 「12월 22일」 22/600 + 「오늘」 표, 그 아래 하루 요약 한 판 3칸(시안 캘린더).
+    /// 「12월 22일」 17/600 + 「오늘」 표, 그 아래 하루 요약 한 판 3칸(시안 캘린더).
     var dateHeader: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 Text(DateFormatters.shortDate.string(from: calendarVM.selectedDate))
-                    .font(.title2.weight(.semibold))
+                    .font(.headline)
                     .monospacedDigit()
                 if calendarVM.selectedDate.isToday {
                     BoardTag(text: "오늘", tone: .accent)
@@ -61,18 +61,18 @@ extension CalendarView {
     func summaryCell(category: Activity.ActivityCategory, value: String, detail: String?) -> some View {
         HStack(spacing: 8) {
             Image(systemName: category.icon)
-                .font(.system(size: 16))
+                .font(.caption)
                 .foregroundStyle(Color(category.inkColor))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(value)
-                    .font(.headline)
+                    .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if let detail, !detail.isEmpty {
                     Text(detail)
-                        .font(.caption)
+                        .font(.caption2)
                         .foregroundStyle(AppColors.ink2)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -206,13 +206,13 @@ extension CalendarView {
 
 // MARK: - 판 모양 목록(시안 캘린더)
 
-/// 목록 위 묶음 제목(20/600) — 판 밖 왼쪽 20.
+/// 목록 위 묶음 제목(17/600) — 판 밖 왼쪽 20.
 struct CalendarSectionTitle: View {
     let title: String
 
     var body: some View {
         Text(title)
-            .font(.title3.weight(.semibold))
+            .font(.headline)
             .foregroundStyle(Color.primary)   // 묶음 머리글 기본(회색)을 덮는다 — .primary 는 그 회색을 따른다
             .textCase(nil)
             .accessibilityAddTraits(.isHeader)

@@ -20,7 +20,7 @@ struct FirstRecordGuideCard: View {
             }
 
             Text("가볍게 한 번이면 충분해요. 기록이 쌓이면 우리 아기의 패턴을 보여드려요.")
-                .font(.footnote)
+                .font(.caption)
                 .foregroundStyle(AppColors.ink2)
                 .fixedSize(horizontal: false, vertical: true)
 
