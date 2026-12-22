@@ -11,39 +11,22 @@ struct CategoryTabBar: View {
     // 이유식은 수유와 따로 센다 — 위쪽 칸도 따로 둔다(2026-12-21 시안 V3 결정 ③).
     static let tabs: [Activity.ActivityCategory] = [.feeding, .solid, .sleep, .diaper, .health]
 
+    /// 회색 틀 안 다섯 칸 — 고른 칸만 흰 표시, 그림은 늘 종류 색(시안 기록하기 · 높이 64).
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Self.tabs, id: \.self) { category in
-                Button {
-                    guard selected != category else { return }
-                    let old = selected
-                    withAnimation(.spring(duration: 0.3)) {
-                        selected = category
-                    }
-                    onChange?(old, category)
-                } label: {
-                    // 색은 '선택된 것'만 낸다 — 미선택은 중립 + 카테고리색 아이콘 (기록 UX 재작업 2026-08-20).
-                    // 선택 색은 Activity 단일 소스(emphasisColor) — 폼별 색 하드코딩 금지.
-                    let isSelected = selected == category
-                    let emphasis = Color(category.emphasisColor)
-                    VStack(spacing: 5) {
-                        Image(systemName: categoryIcon(category))
-                            .font(.system(size: 20))
-                            .foregroundStyle(isSelected ? Color.white : emphasis)
-                            .accessibilityHidden(true)
-                        Text(category.displayName)
-                            .font(.caption.bold())
-                            .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(isSelected ? emphasis : Color(.systemGray6))
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(category.displayName)
-                .accessibilityAddTraits(selected == category ? [.isSelected] : [])
+        BoardSegmented(
+            options: Self.tabs.map {
+                BoardSegmentOption(value: $0, label: $0.displayName, icon: categoryIcon($0), iconColor: Color($0.inkColor))
+            },
+            selected: selected,
+            layout: .stacked,
+            minHeight: 64
+        ) { category in
+            guard selected != category else { return }
+            let old = selected
+            withAnimation(.spring(duration: 0.3)) {
+                selected = category
             }
+            onChange?(old, category)
         }
     }
 
@@ -54,7 +37,7 @@ struct CategoryTabBar: View {
         case .sleep:   "moon.zzz.fill"
         case .diaper:  "humidity.fill"
         case .health:  "heart.fill"
-        case .pumping: "drop.fill"
+        case .pumping: "refrigerator.fill"
         case .unknown: "questionmark.circle"
         }
     }
@@ -69,53 +52,25 @@ struct FeedingSubPicker: View {
     let feedingTypes: [(Activity.ActivityType, String, String)] = [
         (.feedingBreast, "모유",    "figure.and.child.holdinghands"),
         (.feedingBottle, "분유",    "waterbottle.fill"),
-        (.feedingPumping, "유축",    "drop.fill"),
+        (.feedingPumping, "유축",    "refrigerator.fill"),
     ]
 
     // 칩 색 = Activity 단일 소스(emphasisColor) — 모유/분유=수유 계열, 유축=보라(생산).
     // 이유식 · 간식은 위쪽 「이유식」 칸으로 옮겼다(2026-12-21 시안 V3 결정 ③).
 
+    /// 회색 틀 안 세 칸(높이 44) — 고른 칸만 흰 표시(시안 기록하기).
     var body: some View {
-        chipRow(feedingTypes)
-    }
-
-    @ViewBuilder
-    private func chipRow(_ types: [(Activity.ActivityType, String, String)]) -> some View {
-        HStack(spacing: 8) {
-            ForEach(types, id: \.0) { (type, label, icon) in
-                chip(type: type, label: label, icon: icon)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func chip(type: Activity.ActivityType, label: String, icon: String) -> some View {
-        let isSelected = selected == type
-        let emphasis = Color(type.emphasisColor)
-        Button {
+        BoardSegmented(
+            options: feedingTypes.map { type, label, icon in
+                BoardSegmentOption(value: type, label: label, icon: icon, iconColor: Color(type.inkColor))
+            },
+            selected: selected,
+            minHeight: 44
+        ) { type in
             guard selected != type else { return }
             // 칸을 옮겨도 도는 타이머는 그대로 — 그 기록 칸으로 돌아오면 이어서 보인다(전엔 잰 시간을 버렸다 · 2026-11-16)
             withAnimation(.spring(duration: 0.25)) { selected = type }
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.body)
-                    .foregroundStyle(isSelected ? Color.white : emphasis)
-                    .accessibilityHidden(true)
-                Text(label)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .background(isSelected ? emphasis : Color(.systemGray6))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(selected == type ? [.isSelected] : [])
     }
 }
 
@@ -155,17 +110,16 @@ struct NoteField: View {
     }
 }
 
-/// Primary save button shared across record forms.
+/// 기록 창의 「저장」 — 진분홍 채움 알약 54, 글 17/600(시안 기록하기). 진분홍 채움은 이 단추에만 쓴다.
 struct SaveButton: View {
     let isSaving: Bool
     var isEnabled: Bool = true
     var title: String = "저장"
     var icon: String = "checkmark.circle.fill"
-    var color: Color = .pink
     let action: () -> Void
 
-    private var effectiveColor: Color {
-        isEnabled ? color : Color(.systemGray3)
+    private var fill: Color {
+        isEnabled ? DS2.Color.accent : Color(.systemGray3)
     }
 
     var body: some View {
@@ -173,22 +127,21 @@ struct SaveButton: View {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             action()
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if isSaving {
                     ProgressView()
                         .tint(.white)
                 } else {
                     Image(systemName: icon)
-                        .font(.title3)
+                        .font(.system(size: 19))
+                        .accessibilityHidden(true)
                     Text(title)
                         .font(.headline)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(effectiveColor)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(fill, in: Capsule())
             .foregroundStyle(.white)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .shadow(color: effectiveColor.opacity(0.35), radius: 8, y: 4)
         }
         .disabled(isSaving || !isEnabled)
     }
@@ -221,17 +174,16 @@ struct SaveBar: View {
     var isEnabled: Bool = true
     var title: String = "저장"
     var icon: String = "checkmark.circle.fill"
-    var color: Color = .pink
     let action: () -> Void
 
     var body: some View {
-        SaveButton(isSaving: isSaving, isEnabled: isEnabled, title: title, icon: icon, color: color, action: action)
+        SaveButton(isSaving: isSaving, isEnabled: isEnabled, title: title, icon: icon, action: action)
             .padding(.horizontal)
-            .padding(.top, 10)
+            .padding(.top, 12)
             .padding(.bottom, 6)
             .frame(maxWidth: .infinity)
-            .background(.thinMaterial)
-            .overlay(alignment: .top) { Divider() }
+            .background(.background)
+            .overlay(alignment: .top) { BoardDivider(inset: 0) }
     }
 }
 
@@ -243,21 +195,20 @@ private struct SleepSaveBar: ViewModifier {
     /// 빠진 시각을 달라는 말(`ActivityViewModel.missingSleepTime`) — 다 있으면 nil.
     let missingTime: String?
     @Binding var isTimeExpanded: Bool
-    let color: Color
     let save: () -> Void
 
     func body(content: Content) -> some View {
         ScrollViewReader { proxy in
             content.safeAreaInset(edge: .bottom) {
                 if let missingTime {
-                    SaveBar(isSaving: isSaving, title: missingTime, icon: "clock.fill", color: color) {
+                    SaveBar(isSaving: isSaving, title: missingTime, icon: "clock.fill") {
                         withAnimation(.spring(duration: 0.3)) {
                             isTimeExpanded = true
                             proxy.scrollTo(TimeAdjustmentSection.scrollID, anchor: .top)
                         }
                     }
                 } else {
-                    SaveBar(isSaving: isSaving, isEnabled: isEnabled, color: color, action: save)
+                    SaveBar(isSaving: isSaving, isEnabled: isEnabled, action: save)
                 }
             }
         }
@@ -266,9 +217,9 @@ private struct SleepSaveBar: ViewModifier {
 
 extension View {
     func sleepSaveBar(isSaving: Bool, isEnabled: Bool = true, missingTime: String?, isTimeExpanded: Binding<Bool>,
-                      color: Color, save: @escaping () -> Void) -> some View {
+                      save: @escaping () -> Void) -> some View {
         modifier(SleepSaveBar(isSaving: isSaving, isEnabled: isEnabled, missingTime: missingTime,
-                              isTimeExpanded: isTimeExpanded, color: color, save: save))
+                              isTimeExpanded: isTimeExpanded, save: save))
     }
 }
 

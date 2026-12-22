@@ -59,7 +59,7 @@ struct UnifiedRecordSheet: View {
             ScrollView {
                 VStack(spacing: 20) {
                     // header 제거 — 내비 제목이 이미 '아기 · 타입'(3중 제목 해소, 2026-08-20 재작업)
-                    TimeAdjustmentSection(accentColor: accent, showEndTime: showEndTime, recordType: saveType,
+                    TimeAdjustmentSection(showEndTime: showEndTime, recordType: saveType,
                                           expansion: $isTimeExpanded)
                     typeBody(vm: vm)
                     NoteField(note: $vm.note, accentColor: accent)
@@ -69,7 +69,7 @@ struct UnifiedRecordSheet: View {
                 .padding(.top, 8)
             }
             .sleepSaveBar(isSaving: saveFlow.isSaving, isEnabled: canSave, missingTime: missingTime,
-                          isTimeExpanded: $isTimeExpanded, color: accent, save: save)
+                          isTimeExpanded: $isTimeExpanded, save: save)
             .navigationTitle(navTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -116,12 +116,12 @@ struct UnifiedRecordSheet: View {
         switch type {
         case .feedingBreast:
             VStack(spacing: 20) {
-                TimerView(type: .feedingBreast, accentColor: accent)
+                TimerView(type: .feedingBreast)
                 breastSideSection
             }
         case .feedingBottle:
             VStack(spacing: 20) {
-                TimerView(type: .feedingBottle, accentColor: accent)
+                TimerView(type: .feedingBottle)
                 bottleAmountSection(vm: vm)
             }
         case .feedingPumping:
@@ -136,7 +136,7 @@ struct UnifiedRecordSheet: View {
             }
         case .sleep:
             VStack(spacing: 20) {
-                TimerView(type: .sleep, accentColor: accent)
+                TimerView(type: .sleep)
                 sleepQualitySection
                 sleepMethodSection
             }
@@ -152,11 +152,9 @@ struct UnifiedRecordSheet: View {
     // MARK: - Breast side (from FeedingRecordView)
 
     private var breastSideSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("수유 방향", systemImage: "arrow.left.arrow.right")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.secondary)
+                RecordFieldLabel(title: "수유 방향", icon: "arrow.left.arrow.right")
                 Spacer()
                 if let lastSide = activityVM.lastFeeding?.side, lastSide != .both {
                     Text("이전: \(lastSide == .left ? "왼쪽" : "오른쪽")")
@@ -164,17 +162,11 @@ struct UnifiedRecordSheet: View {
                         .foregroundStyle(.tertiary)
                 }
             }
-            HStack(spacing: 12) {
-                ForEach(Activity.BreastSide.allCases, id: \.self) { side in
-                    SideButton(side: side, isSelected: activityVM.selectedSide == side, color: accent) {
-                        activityVM.chooseBreastSide(side, babyId: babyVM.selectedBaby?.id)
-                    }
-                }
+            .padding(.horizontal, 4)
+            BreastSidePicker(selected: activityVM.selectedSide) { side in
+                activityVM.chooseBreastSide(side, babyId: babyVM.selectedBaby?.id)
             }
         }
-        .padding()
-        .background(accent.opacity(0.06))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal)
     }
 
@@ -193,7 +185,7 @@ struct UnifiedRecordSheet: View {
             .padding(.bottom, 4)
 
             if vm.selectedFeedingContent == .breastMilk, vm.pumpInventory.totalRemaining > 0 {
-                Label("유축한 모유 약 \(Int(vm.pumpInventory.totalRemaining))mL 남아 있어요 (최근 기록 기준)", systemImage: "drop.fill")
+                Label("유축한 모유 약 \(Int(vm.pumpInventory.totalRemaining))mL 남아 있어요 (최근 기록 기준)", systemImage: Activity.ActivityCategory.pumping.icon)
                     .font(.caption)
                     .foregroundStyle(AppColors.pumpingEmphasis)
                     .padding(.bottom, 4)
@@ -227,12 +219,8 @@ struct UnifiedRecordSheet: View {
                 Label("유축 방향", systemImage: "arrow.left.arrow.right")
                     .font(.subheadline.bold())
                     .foregroundStyle(.secondary)
-                HStack(spacing: 12) {
-                    ForEach(Activity.BreastSide.allCases, id: \.self) { side in
-                        SideButton(side: side, isSelected: activityVM.selectedSide == side, color: accent) {
-                            activityVM.selectedSide = side
-                        }
-                    }
+                BreastSidePicker(selected: activityVM.selectedSide) { side in
+                    activityVM.selectedSide = side
                 }
             }
             VStack(alignment: .leading, spacing: 10) {
@@ -280,7 +268,7 @@ struct UnifiedRecordSheet: View {
 
     private var pumpModePicker: some View {
         HStack(spacing: 8) {
-            pumpModeButton(.pump, icon: "drop.fill", label: "유축")
+            pumpModeButton(.pump, icon: Activity.ActivityCategory.pumping.icon, label: "유축")
             pumpModeButton(.feed, icon: "waterbottle.fill", label: "먹이기")
         }
         .padding(.horizontal)
@@ -317,7 +305,7 @@ struct UnifiedRecordSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             if vm.pumpInventory.totalRemaining > 0 {
                 Label("유축한 모유 약 \(Int(vm.pumpInventory.totalRemaining))mL 보관 중 · 오래된 것부터 차감돼요",
-                      systemImage: "drop.fill")
+                      systemImage: Activity.ActivityCategory.pumping.icon)
                     .font(.caption)
                     .foregroundStyle(AppColors.pumpingEmphasis)
             }

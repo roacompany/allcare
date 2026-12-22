@@ -521,6 +521,8 @@ struct ContentView: View {
                     .tag(4)
             }
         }
+        // 앱 진분홍 한 색 — 고른 탭 · 링크 · 고른 칸(디자인 개선 2판, PO 2026-12-22 확정)
+        .tint(DS2.Color.accent)
         .onAppear {
             // UI 테스트가 옛 칸 번호(3 건강 · 4 설정)로 열면 「더 보기」 안으로 옮긴다.
             if FeatureFlags.travelEnabled, selectedTab == 3 || selectedTab == 4 {

@@ -143,6 +143,12 @@ extension Itinerary {
         var detail: String?
         /// 아이 칩 — 「낮잠 14:10과 탑승이 겹쳐요」.
         var childNote: String?
+        /// 줄 앞 그림이 가리키는 일 — 편 · 차 · 숙소 · 이동 · 일정 · 체크아웃(디자인 개선 2판 다음 일정).
+        var mark: Mark = .plan
+
+        enum Mark: String, Hashable, Sendable {
+            case flight, car, stay, move, plan, checkOut
+        }
     }
 
     /// 예약 칸.

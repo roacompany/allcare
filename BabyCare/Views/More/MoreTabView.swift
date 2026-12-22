@@ -22,28 +22,50 @@ struct MoreTabView: View {
         case nil:
             NavigationStack {
                 List {
-                    row(.health, title: "건강", icon: SFSymbolFallback.prefer("heart.text.clipboard.fill", else: "heart.text.square.fill"))
-                    row(.settings, title: "설정", icon: "gearshape.fill")
+                    row(.health, title: "건강",
+                        icon: SFSymbolFallback.prefer("heart.text.clipboard.fill", else: "heart.text.square.fill"),
+                        tile: Self.healthTile)
+                    row(.settings, title: "설정", icon: "gearshape.fill", tile: Color(.systemGray))
                 }
                 .listStyle(.insetGrouped)
+                .contentMargins(.horizontal, 16, for: .scrollContent)   // 판 바깥 16(시안 · 기본 20)
                 .navigationTitle("더 보기")
             }
         }
     }
 
-    private func row(_ item: MoreItem, title: String, icon: String) -> some View {
+    /// 건강 줄의 색 네모(시안 더 보기 #E8506A).
+    static let healthTile = Color(UIColor { trait in
+        trait.userInterfaceStyle == .dark
+            ? UIColor(red: 0xEC / 255, green: 0x6A / 255, blue: 0x80 / 255, alpha: 1)
+            : UIColor(red: 0xE8 / 255, green: 0x50 / 255, blue: 0x6A / 255, alpha: 1)
+    })
+
+    /// 한 줄 — 색 네모(30 · 모서리 8) 안의 흰 그림 + 17 글 + 꺾쇠(시안 더 보기).
+    private func row(_ item: MoreItem, title: String, icon: String, tile: Color) -> some View {
         Button {
             selection = item
         } label: {
-            HStack {
-                Label(title, systemImage: icon)
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 17))
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(tile, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.body)
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
+            .frame(minHeight: 36)
             .contentShape(Rectangle())
         }
+        .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))   // 줄 52 · 네모는 판 안 14(시안)
         .foregroundStyle(.primary)
+        .accessibilityLabel(title)
     }
 }

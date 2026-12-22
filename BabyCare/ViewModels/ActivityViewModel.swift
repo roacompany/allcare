@@ -171,19 +171,18 @@ final class ActivityViewModel: UserScoped {
         )
     }
 
+    /// 「약 56분 후」 — 근거(「지난 7일 기준」)는 붙이지 않는다. 홈이 아래 줄에 한 번만 적는다(19).
     var nextFeedingText: String? {
-        FeedingPredictionService.predictionText(
-            estimate: nextFeedingEstimate,
-            isPersonalized: averageFeedingIntervalResult.isPersonalized
-        )
+        FeedingPredictionService.predictionText(estimate: nextFeedingEstimate)
     }
 
     var isFeedingOverdue: Bool {
         FeedingPredictionService.isOverdue(estimate: nextFeedingEstimate)
     }
 
+    /// 다음 수유 예상의 근거 — 한 번만 적는다(19).
     var nextFeedingSubtitle: String {
-        averageFeedingIntervalResult.isPersonalized ? "지난 7일 패턴 기준" : "월령 기준 평균"
+        averageFeedingIntervalResult.isPersonalized ? "지난 7일 기준" : "월령 기준 평균"
     }
 
     // MARK: - Data Loading
@@ -278,12 +277,14 @@ final class ActivityViewModel: UserScoped {
         let currentWeekKey = WeeklyMetricSnapshot.weekKey(for: weekAgo)
         let metricHistory = WeeklyInsightService.metricHistory(from: snapshots.excludingWeek(currentWeekKey))
 
+        let feverDays = feverDaysThisWeek.count   // 오늘 넣은 7일 — 홈 급한 판과 같은 일수(18) · 지난주 7일과 같은 자
         let insights = WeeklyInsightService.generateInsights(
             from: comparisonReport,
             previousActivities: previousWeekActivities,
             previousDays: 7,
             currentDays: 7,
-            metricHistory: metricHistory
+            metricHistory: metricHistory,
+            feverDaysThisWeek: feverDays
         )
         weeklyInsights = insights
 
@@ -295,7 +296,8 @@ final class ActivityViewModel: UserScoped {
             previousDays: 7,
             weights: InsightWeights.fromRC(),
             currentDays: 7,
-            metricHistory: metricHistory
+            metricHistory: metricHistory,
+            feverDaysThisWeek: feverDays
         )
         AppState.shared.insight.refreshHighlightContext(highlightCtx, snapshots: snapshots)
 
@@ -596,6 +598,24 @@ final class ActivityViewModel: UserScoped {
             return "체온이 35.5°C 이하입니다. 저체온 상태일 수 있으니 즉시 확인하세요."
         }
         return nil
+    }
+
+    // MARK: - 지금 체온 상태(홈 급한 판 · 160 · 18)
+
+    /// 오늘 · 지난 7일 · 48시간 목록의 체온 — 겹친 기록은 한 번만.
+    var temperatureReadings: [TemperatureReading] {
+        TemperatureReading.from(todayActivities, recentWeekActivities, recentTemperatureActivities)
+    }
+
+    /// 마지막으로 잰 체온으로 정한 상태.
+    var temperatureStatus: TemperatureStatus {
+        TemperatureStatus.make(readings: temperatureReadings, now: Date())
+    }
+
+    /// 이번 주(지난 6일 + 오늘 = 7일) 발열 일수 — 급한 판과 이번 주 하이라이트가 같이 쓴다.
+    var feverDaysThisWeek: FeverDays {
+        let now = Date()
+        return FeverDays.count(readings: temperatureReadings, since: FeverDays.weekStart(now: now), now: now)
     }
 
     // MARK: - Temperature Trend Detection

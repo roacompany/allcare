@@ -99,7 +99,6 @@ struct HealthRecordView: View {
 
                 // ── Time adjustment ───────────────────────────────────────
                 TimeAdjustmentSection(
-                    accentColor: accent,
                     showEndTime: selectedHealthType == .bath,
                     recordType: selectedHealthType.activityType
                 )
@@ -125,7 +124,7 @@ struct HealthRecordView: View {
             .padding(.top, 8)
         }
         .safeAreaInset(edge: .bottom) {
-            SaveBar(isSaving: saveFlow.isSaving, color: accent, action: { save() })
+            SaveBar(isSaving: saveFlow.isSaving, action: { save() })
         }
         .duplicateQuestion(flow: $saveFlow, onSave: { save(confirmedDuplicate: true) })
         .productPicker(flow: $saveFlow, onSelect: { selected in

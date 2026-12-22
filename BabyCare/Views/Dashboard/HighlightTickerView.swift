@@ -132,19 +132,19 @@ struct HighlightTickerView: View {
 
     // MARK: - Change Percent Badge
 
+    /// 오른쪽 글과 색은 InsightTone 하나가 정한다 — 열이 늘면 주황, 나머지는 회색(159 · 시안).
     @ViewBuilder
     private func changePercentBadge(for candidate: InsightCandidate) -> some View {
-        let pct = candidate.changePercent
-        if abs(pct) >= 1 {
-            Text("\(pct > 0 ? "↑" : "↓")\(Int(abs(pct).rounded()))%")
+        let tint = InsightTone.tone(metricKey: candidate.metricKey, changePercent: candidate.changePercent) == .watch
+            ? AppColors.watch : AppColors.ink2
+        if let text = InsightTone.changeText(metricKey: candidate.metricKey, previousValue: candidate.previousValue,
+                                              currentValue: candidate.currentValue, changePercent: candidate.changePercent) {
+            Text(text)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(pct > 0 ? Color.green : Color.red)
+                .foregroundStyle(tint)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 3)
-                .background(
-                    Capsule()
-                        .fill((pct > 0 ? Color.green : Color.red).opacity(0.12))
-                )
+                .background(Capsule().fill(tint.opacity(0.12)))
         }
     }
 
@@ -201,9 +201,10 @@ struct HighlightTickerView: View {
 
     private func iconName(for category: InsightCategory) -> String {
         switch category {
-        case .feeding: return "fork.knife"
-        case .sleep:   return "moon.zzz.fill"
-        case .diaper:  return "drop.fill"
+        // 105 — 묶음 그림은 Activity.ActivityCategory.icon 한 곳(수유 병 · 기저귀 습기)
+        case .feeding: return Activity.ActivityCategory.feeding.icon
+        case .sleep:   return Activity.ActivityCategory.sleep.icon
+        case .diaper:  return Activity.ActivityCategory.diaper.icon
         case .health:  return "heart.fill"
         }
     }

@@ -62,7 +62,12 @@ extension Date {
     }
 
     func timeAgo() -> String {
-        let interval = Date().timeIntervalSince(self)
+        timeAgo(now: Date())
+    }
+
+    /// `timeAgo()` 와 같은 규칙 — 기준 시각을 받는다(시험용).
+    func timeAgo(now: Date) -> String {
+        let interval = now.timeIntervalSince(self)
         let minutes = Int(interval / 60)
         let hours = minutes / 60
 

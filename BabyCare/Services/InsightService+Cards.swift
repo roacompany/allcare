@@ -116,7 +116,7 @@ extension InsightService {
 
         return DashboardInsight(
             kind: .feeding,
-            icon: "drop.fill",
+            icon: "waterbottle.fill",   // 수유 = 병 그림(105 · 어디서나 같다)
             colorName: "feedingColor",
             primaryText: primaryText,
             secondaryText: secondaryText
@@ -204,51 +204,6 @@ extension InsightService {
             kind: .sleep,
             icon: "moon.zzz.fill",
             colorName: "sleepColor",
-            primaryText: primaryText,
-            secondaryText: secondaryText
-        )
-    }
-
-    // MARK: - Health Insight
-
-    /// 최근 48시간 체온 기록에서 38도 이상 연속 발열 일수를 감지합니다.
-    func makeHealthInsight(
-        recentTemperatureActivities: [Activity]
-    ) -> DashboardInsight? {
-        let highTempThreshold = 38.0
-        let highTemps = recentTemperatureActivities.filter {
-            ($0.temperature ?? 0) >= highTempThreshold
-        }
-        guard !highTemps.isEmpty else { return nil }
-
-        let calendar = Calendar.current
-        let highTempDays = Set(highTemps.map {
-            calendar.startOfDay(for: $0.startTime)
-        }).count
-
-        let latestTemp = highTemps.max(by: { $0.startTime < $1.startTime })?.temperature ?? highTempThreshold
-
-        let primaryText: String
-        let secondaryText: String?
-
-        if highTempDays >= 2 {
-            primaryText = String(
-                format: NSLocalizedString("insight.health.fever.consecutive", comment: ""),
-                highTempDays
-            )
-            secondaryText = NSLocalizedString("insight.health.fever.consecutive.sub", comment: "")
-        } else {
-            primaryText = String(
-                format: NSLocalizedString("insight.health.fever.today", comment: ""),
-                String(format: "%.1f", latestTemp)
-            )
-            secondaryText = NSLocalizedString("insight.health.fever.today.sub", comment: "")
-        }
-
-        return DashboardInsight(
-            kind: .health,
-            icon: "thermometer.medium",
-            colorName: "temperatureColor",
             primaryText: primaryText,
             secondaryText: secondaryText
         )

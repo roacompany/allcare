@@ -3,19 +3,21 @@ import SwiftUI
 extension DashboardView {
     // MARK: - Insight Cards
 
+    /// 오늘의 인사이트 — 마지막 체온이 정상이면 「마지막 체온 36.8도」 줄을 맨 앞에 바로 그린다(160 · 불러온 뒤 적은 체온도 따라온다).
     var insightCardsSection: some View {
-        DashboardInsightCards(insights: insightService.insights)
+        DashboardInsightCards(
+            insights: insightService.insights,
+            temperatureLine: activityVM.temperatureStatus.insightLine(now: Date())
+        )
     }
 
     // MARK: - Quick Actions
 
     var quickActionsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("빠른 기록")
-                .font(.headline)
-                .foregroundStyle(.primary)
+        VStack(alignment: .leading, spacing: 10) {
+            BoardSectionHeader(title: "빠른 기록")
 
-            LazyVGrid(columns: gridColumns, spacing: 10) {
+            LazyVGrid(columns: gridColumns, spacing: 8) {
                 ForEach(QuickRecordSettings.enabledTypes, id: \.self) { type in
                     QuickActionButton(type: type) {
                         await quickSave(type: type)
@@ -28,10 +30,8 @@ extension DashboardView {
     // MARK: - Timeline
 
     var timelineSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("오늘의 기록")
-                .font(.headline)
-                .foregroundStyle(.primary)
+        VStack(alignment: .leading, spacing: 10) {
+            BoardSectionHeader(title: "오늘의 기록")
 
             if activityVM.isLoading {
                 HStack {
@@ -40,12 +40,17 @@ extension DashboardView {
                         .padding(.vertical, 32)
                     Spacer()
                 }
+                .boardCard()
             } else if activityVM.todayActivities.isEmpty {
                 emptyTimelineView
             } else {
+                let now = Date()
                 VStack(spacing: 0) {
                     ForEach(activityVM.todayActivities) { activity in
-                        TimelineRow(activity: activity)
+                        if activity.id != activityVM.todayActivities.first?.id {
+                            BoardDivider()
+                        }
+                        TimelineRow(activity: activity, now: now)
                             .contentShape(Rectangle())
                             .onTapGesture {
                                 guard activity.type != .unknown else { return }   // .unknown은 read-only — 편집 시트 진입 차단
@@ -63,13 +68,9 @@ extension DashboardView {
                                     Label("삭제", systemImage: "trash")
                                 }
                             }
-                        if activity.id != activityVM.todayActivities.last?.id {
-                            Divider()
-                                .padding(.leading, 56)
-                        }
                     }
                 }
-                .cardStyle()
+                .boardCard()
             }
         }
     }
@@ -82,7 +83,7 @@ extension DashboardView {
                 .accessibilityHidden(true)
             Text("활동이 없습니다")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppColors.ink2)
             Text("빠른 기록 버튼으로 첫 번째 기록을 추가해보세요")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
@@ -90,7 +91,7 @@ extension DashboardView {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 40)
-        .cardStyle()
+        .boardCard()
     }
 
 }

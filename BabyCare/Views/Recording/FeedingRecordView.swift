@@ -33,7 +33,6 @@ struct FeedingRecordView: View {
             VStack(spacing: 20) {
                 // typeHeader 제거 — 내비 제목 + 선택된 칩이 이미 같은 정보(3중 제목 해소, 2026-08-20 재작업)
                 TimeAdjustmentSection(
-                    accentColor: accentColor,
                     showEndTime: type.needsTimer,
                     recordType: type
                 )
@@ -49,7 +48,7 @@ struct FeedingRecordView: View {
             .padding(.top, 8)
         }
         .safeAreaInset(edge: .bottom) {
-            SaveBar(isSaving: saveFlow.isSaving, isEnabled: canSave, color: accentColor, action: { save() })
+            SaveBar(isSaving: saveFlow.isSaving, isEnabled: canSave, action: { save() })
         }
         .onAppear {
             AnalyticsService.shared.trackScreen(AnalyticsScreens.feedRecording)
@@ -69,7 +68,7 @@ struct FeedingRecordView: View {
     @ViewBuilder
     private var timerSection: some View {
         if type.needsTimer {
-            TimerView(type: type, accentColor: accentColor)
+            TimerView(type: type)
                 .padding(.vertical, 8)
         }
     }
@@ -77,11 +76,9 @@ struct FeedingRecordView: View {
     @ViewBuilder
     private var breastSideSection: some View {
         if type == .feedingBreast {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label("수유 방향", systemImage: "arrow.left.arrow.right")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.secondary)
+                    RecordFieldLabel(title: "수유 방향", icon: "arrow.left.arrow.right")
                     Spacer()
                     if let lastSide = activityVM.lastFeeding?.side, lastSide != .both {
                         Text("이전: \(lastSide == .left ? "왼쪽" : "오른쪽")")
@@ -89,22 +86,12 @@ struct FeedingRecordView: View {
                             .foregroundStyle(.tertiary)
                     }
                 }
+                .padding(.horizontal, 4)
 
-                HStack(spacing: 12) {
-                    ForEach(Activity.BreastSide.allCases, id: \.self) { side in
-                        SideButton(
-                            side: side,
-                            isSelected: activityVM.selectedSide == side,
-                            color: accentColor
-                        ) {
-                            activityVM.chooseBreastSide(side, babyId: babyVM.selectedBaby?.id)
-                        }
-                    }
+                BreastSidePicker(selected: activityVM.selectedSide) { side in
+                    activityVM.chooseBreastSide(side, babyId: babyVM.selectedBaby?.id)
                 }
             }
-            .padding()
-            .background(accentColor.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
             .padding(.horizontal)
         }
     }
@@ -180,16 +167,8 @@ struct FeedingRecordView: View {
                     Label("유축 방향", systemImage: "arrow.left.arrow.right")
                         .font(.subheadline.bold())
                         .foregroundStyle(.secondary)
-                    HStack(spacing: 12) {
-                        ForEach(Activity.BreastSide.allCases, id: \.self) { side in
-                            SideButton(
-                                side: side,
-                                isSelected: activityVM.selectedSide == side,
-                                color: accentColor
-                            ) {
-                                activityVM.selectedSide = side
-                            }
-                        }
+                    BreastSidePicker(selected: activityVM.selectedSide) { side in
+                        activityVM.selectedSide = side
                     }
                 }
                 VStack(alignment: .leading, spacing: 10) {

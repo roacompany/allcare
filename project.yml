@@ -108,6 +108,8 @@ targets:
       - path: BabyCare/Models/FeedingTimerAttributes.swift
       - path: BabyCare/Utils/PregnancyDateMath.swift
       - path: BabyCare/Utils/WidgetLink.swift
+      # 105 — 묶음 그림 이름(앱의 Activity.ActivityCategory.icon 과 같은지 시험이 본다)
+      - path: BabyCare/Utils/WidgetCategoryIcon.swift
     dependencies:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework

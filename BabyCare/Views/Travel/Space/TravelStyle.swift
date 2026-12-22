@@ -38,12 +38,12 @@ enum TravelStyle {
     /// 하루 일정 — 아이 상자 #EEF1F5 · 아이 점 테두리 #9AA1AB.
     static let babyBox = dynamic(0xEEF1F5, dark: .tertiarySystemFill)
     static let babyDot = dynamic(0x9AA1AB, dark: .tertiaryLabel)
-    /// 시안 {{primary}} — 보드 렌더 값 #346AFF.
-    static let primary = dynamic(0x346AFF, dark: .systemBlue)
+    /// 강조색 — 베이비케어와 같은 진분홍(디자인 개선 2판 · 전엔 시안 파랑 #346AFF).
+    static let primary = DS2.Color.accent
     /// 아래 바 고른 칸 알약(PO 참고 화면 실측 #F1F1F2).
     static let tabPill = dynamic(0xF1F1F2, dark: .tertiarySystemFill)
-    /// 여행 기간 달력 — 시작·끝 사이 띠(시안 Trip-Edit #EAF0FF).
-    static let rangeBand = dynamic(0xEAF0FF, dark: UIColor.systemBlue.withAlphaComponent(0.22))
+    /// 여행 기간 달력 — 시작·끝 사이 띠 · 옅은 진분홍(디자인 개선 2판 · 전엔 옅은 파랑 #EAF0FF).
+    static let rangeBand = AppColors.accentSoft
     /// 칩 ✕ · 비어 있는 자리 글자(시안 #8B95A1).
     static let faint = dynamic(0x8B95A1, dark: .tertiaryLabel)
     /// 검색 칸 지우기 ✕(시안 Search-Move #B0B8C1).
@@ -98,10 +98,34 @@ extension View {
     }
 
     /// 목록 한 줄 — 좌우 16 · 시스템 구분선 없음(시안은 줄 위에 1px 선을 직접 긋는다) · 흰 바탕.
-    func travelRow(top: CGFloat = 0, bottom: CGFloat = 0) -> some View {
-        listRowInsets(EdgeInsets(top: top, leading: TravelStyle.gutter, bottom: bottom, trailing: TravelStyle.gutter))
+    /// 홈의 흰 판(TravelCardList) 안에서는 판 바탕을 쓴다 — 어두운 화면에서 줄만 검게 비지 않게.
+    func travelRow(top: CGFloat = 0, bottom: CGFloat = 0, horizontal: CGFloat = TravelStyle.gutter) -> some View {
+        modifier(TravelRowModifier(top: top, bottom: bottom, horizontal: horizontal))
+    }
+}
+
+private struct TravelRowModifier: ViewModifier {
+    let top: CGFloat
+    let bottom: CGFloat
+    let horizontal: CGFloat
+    @Environment(\.travelRowBackground) private var background
+
+    func body(content: Content) -> some View {
+        content
+            .listRowInsets(EdgeInsets(top: top, leading: horizontal, bottom: bottom, trailing: horizontal))
             .listRowSeparator(.hidden)
-            .listRowBackground(TravelStyle.page)
+            .listRowBackground(background)
+    }
+}
+
+private struct TravelRowBackgroundKey: EnvironmentKey {
+    static let defaultValue: Color = TravelStyle.page
+}
+
+extension EnvironmentValues {
+    var travelRowBackground: Color {
+        get { self[TravelRowBackgroundKey.self] }
+        set { self[TravelRowBackgroundKey.self] = newValue }
     }
 }
 
@@ -119,6 +143,25 @@ struct TravelList<Content: View>: View {
         .environment(\.defaultMinListRowHeight, 0)
         .scrollContentBackground(.hidden)
         .background(TravelStyle.page)
+    }
+}
+
+/// 홈 바탕(디자인 개선 2판 시안 여행 홈) — 회색 바탕 위 흰 판 · 좌우 16 · 판 사이 12. 판 하나 = Section 하나.
+struct TravelCardList<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        List {
+            content()
+        }
+        .listStyle(.insetGrouped)
+        .environment(\.defaultMinListRowHeight, 0)
+        .environment(\.travelRowBackground, Board.surface)
+        .scrollContentBackground(.hidden)
+        .contentMargins(.horizontal, TravelStyle.gutter, for: .scrollContent)
+        .contentMargins(.top, 4, for: .scrollContent)
+        .listSectionSpacing(12)
+        .background(Board.page)
     }
 }
 
@@ -248,20 +291,22 @@ extension View {
 /// 둥근 체크 — 22 · 테두리 1.5 #8B95A1(빈 동그라미 · 흰 바탕과 약 3:1 · 265) · 켜지면 바탕 primary + 흰 체크.
 struct TravelCheckCircle: View {
     let isOn: Bool
+    /// 홈 할 일은 24(디자인 개선 2판) · 나머지 22.
+    var size: CGFloat = 22
 
     var body: some View {
         ZStack {
             Circle()
-                .fill(isOn ? TravelStyle.primary : TravelStyle.page)
+                .fill(isOn ? TravelStyle.primary : Color.clear)
             Circle()
                 .strokeBorder(isOn ? TravelStyle.primary : TravelStyle.faint, lineWidth: 1.5)
             if isOn {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: size * 0.5, weight: .bold))
                     .foregroundStyle(.white)
             }
         }
-        .frame(width: 22, height: 22)
+        .frame(width: size, height: size)
     }
 }
 
@@ -341,6 +386,8 @@ struct TravelUnderlineTabs<Item: Hashable & Identifiable>: View {
 struct TravelAssigneeChipMenu: View {
     let state: TripTaskState?
     var small = false
+    /// 「담당 없음」 칩 색 — 준비 칸은 빨강(여행 시안 27장), 홈은 회색(디자인 개선 2판).
+    var missingTone: TravelChip.Tone = .red
     let onAssign: (TripAssignee) -> Void
 
     /// 보이는 높이(19 · 22)에서 44 까지 · 옆으로 4씩(「엄마」 칩은 폭이 36 남짓 · 검토 2026-12-22).
@@ -362,7 +409,7 @@ struct TravelAssigneeChipMenu: View {
             }
         } label: {
             TravelChip(text: TravelAssigneeChipText.text(state?.assignee),
-                       tone: TravelAssigneeChipText.isMissing(state?.assignee) ? .red : .neutral, small: small)
+                       tone: TravelAssigneeChipText.isMissing(state?.assignee) ? missingTone : .neutral, small: small)
                 .travelHitPadding(horizontal: sideInset, vertical: hitInset)
         }
         .buttonStyle(.borderless)

@@ -641,3 +641,11 @@ final class WidgetDataStoreTests: XCTestCase {
 
 // MARK: - Badge Privacy Pass-through (H-4 자동 검증 — earnedByUserId)
 
+/// 105 — 수유 · 잠 · 기저귀 그림이 앱과 위젯에서 같다(위젯 이름은 WidgetCategoryIcon 한 곳).
+final class WidgetCategoryIconTests: XCTestCase {
+    func test_categoryIcon_sameInAppAndWidget() {
+        XCTAssertEqual(WidgetCategoryIcon.feeding, Activity.ActivityCategory.feeding.icon)
+        XCTAssertEqual(WidgetCategoryIcon.sleep, Activity.ActivityCategory.sleep.icon)
+        XCTAssertEqual(WidgetCategoryIcon.diaper, Activity.ActivityCategory.diaper.icon)
+    }
+}

@@ -37,7 +37,6 @@ extension DashboardView {
         insightService.refresh(
             todayActivities: activityVM.todayActivities,
             recentActivities: activityVM.recentWeekActivities,
-            recentTemperatureActivities: activityVM.recentTemperatureActivities,
             baby: babyVM.selectedBaby,
             pendingMilestones: healthVM.pendingMilestones,
             upcomingVaccinations: healthVM.upcomingVaccinations

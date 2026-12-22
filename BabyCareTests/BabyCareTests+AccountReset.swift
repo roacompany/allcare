@@ -197,7 +197,7 @@ final class AccountResetTests: XCTestCase {
                           earnedAt: Date(), earnedAtDateUTC: "2027-05-01", conditionVersion: 1)
         state.badgePresenter.enqueue([badge, badge])
 
-        state.insight.refresh(todayActivities: [], recentActivities: [], recentTemperatureActivities: [], baby: baby,
+        state.insight.refresh(todayActivities: [], recentActivities: [], baby: baby,
                               pendingMilestones: [Milestone(babyId: former, category: .motor, title: former, expectedAgeMonths: 12)])
         state.pregnancy.activePregnancy = Pregnancy(lmpDate: nil, dueDate: nil, fetusCount: 1, babyNickname: former)
     }

@@ -15,24 +15,21 @@ struct AnniversaryCountdownCard: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                     Text("축하해요 🎉")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.footnote)
+                        .foregroundStyle(AppColors.ink2)
                 } else {
                     Text("\(anniversary.title)까지 D-\(anniversary.dDay)")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
                     Text("\(babyName)의 \(anniversary.title)이 다가와요")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.footnote)
+                        .foregroundStyle(AppColors.ink2)
                 }
             }
             Spacer()
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(AppColors.pastelYellow.opacity(0.35))
-        )
+        .boardCard()
         .accessibilityElement(children: .combine)
     }
 }

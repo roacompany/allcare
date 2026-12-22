@@ -4,8 +4,8 @@
   "platform": "ios",
   "framework": "swiftui",
   "brand": {
-    "primary": "#FF9FB5",
-    "accent": "#FF9FB5",
+    "primary": "#C2375B",
+    "accent": "#C2375B",
     "theme": "light"
   }
 }

@@ -29,7 +29,7 @@ struct DiaperRecordView: View {
                 // Header 제거 — 내비 제목 + 기저귀 탭이 이미 같은 정보 (3중 제목 해소, 2026-08-20 재작업)
 
                 // ── Time adjustment ───────────────────────────────────────
-                TimeAdjustmentSection(accentColor: accentColor)
+                TimeAdjustmentSection()
 
                 // ── Type cards ─────────────────────────────────────────────
                 VStack(spacing: 12) {
@@ -64,7 +64,7 @@ struct DiaperRecordView: View {
             .padding(.top, 8)
         }
         .safeAreaInset(edge: .bottom) {
-            SaveBar(isSaving: saveFlow.isSaving, color: accentColor, action: { quickSave() })
+            SaveBar(isSaving: saveFlow.isSaving, action: { quickSave() })
         }
         .onAppear {
             AnalyticsService.shared.trackScreen(AnalyticsScreens.diaperRecording)

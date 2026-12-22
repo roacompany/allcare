@@ -83,14 +83,12 @@ final class InsightService: UserScoped {
     /// - Parameters:
     ///   - todayActivities: 오늘의 전체 활동 기록
     ///   - recentActivities: 최근 7일 활동 기록 (오늘 제외)
-    ///   - recentTemperatureActivities: 최근 48시간 체온 활동 기록
     ///   - baby: 선택된 아기 정보
     ///   - pendingMilestones: 아직 달성하지 못한 마일스톤 목록
     ///   - upcomingVaccinations: 미완료 접종 목록 (D-day 카드용)
     func refresh(
         todayActivities: [Activity],
         recentActivities: [Activity],
-        recentTemperatureActivities: [Activity],
         baby: Baby?,
         pendingMilestones: [Milestone],
         upcomingVaccinations: [Vaccination] = []
@@ -112,11 +110,8 @@ final class InsightService: UserScoped {
             result.append(sleep)
         }
 
-        if let health = makeHealthInsight(
-            recentTemperatureActivities: recentTemperatureActivities
-        ) {
-            result.append(health)
-        }
+        // 체온 카드는 여기서 만들지 않는다 — 홈이 마지막 체온으로 바로 정해 그린다(급한 판 · 「마지막 체온」 줄,
+        // `TemperatureStatus` · 디자인 개선 2판 2026-12-22). 이 목록은 불러올 때만 다시 만들어 체온을 적은 뒤 낡았다.
 
         if let milestone = makeMilestoneInsight(
             baby: baby,

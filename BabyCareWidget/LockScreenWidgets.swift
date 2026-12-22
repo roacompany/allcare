@@ -17,7 +17,7 @@ struct EnhancedLockScreenCircularView: View {
             let remaining = Int(next.timeIntervalSince(entry.date) / 60)
 
             Gauge(value: progress) {
-                Image(systemName: "cup.and.saucer.fill")
+                Image(systemName: WidgetCategoryIcon.feeding)
             } currentValueLabel: {
                 Text("\(remaining)")
                     .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -28,7 +28,7 @@ struct EnhancedLockScreenCircularView: View {
         } else {
             // Overdue 또는 데이터 없음
             Gauge(value: entry.isFeedingOverdue ? 1.0 : 0.0) {
-                Image(systemName: "cup.and.saucer.fill")
+                Image(systemName: WidgetCategoryIcon.feeding)
             } currentValueLabel: {
                 Image(systemName: entry.isFeedingOverdue ? "exclamationmark" : "minus")
                     .font(.system(size: 10, weight: .bold))
@@ -52,7 +52,7 @@ struct EnhancedLockScreenRectangularView: View {
                 Image(
                     systemName: entry.isFeedingOverdue
                     ? "exclamationmark.circle.fill"
-                    : "cup.and.saucer.fill"
+                    : WidgetCategoryIcon.feeding
                 )
                 .font(.caption2)
                 Text(
@@ -75,7 +75,7 @@ struct EnhancedLockScreenRectangularView: View {
                         format: NSLocalizedString("widget.count.times", comment: ""),
                         entry.todayFeedingCount
                     ),
-                    systemImage: "cup.and.saucer"
+                    systemImage: "waterbottle"   // 105 — 잠금 화면은 선 그림(잠 moon.zzz 와 같은 꼴)
                 )
                 Label(entry.sleepDurationFormatted, systemImage: "moon.zzz")
                 Label(
@@ -113,7 +113,7 @@ struct EnhancedLockScreenInlineView: View {
         } else if let next = entry.nextFeedingTime {
             Label(
                 "\(NSLocalizedString("widget.nextFeeding.label", comment: "")) " + next.formatted(date: .omitted, time: .shortened),
-                systemImage: "cup.and.saucer.fill"
+                systemImage: WidgetCategoryIcon.feeding
             )
         } else {
             Text(entry.babyName + " · " + NSLocalizedString("widget.noRecord", comment: ""))

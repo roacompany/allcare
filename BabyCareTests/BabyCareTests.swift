@@ -1982,48 +1982,6 @@ final class BabyCareTests: XCTestCase {
     }
 
     @MainActor
-    func testInsightService_healthInsight_noHighTemp_returnsNil() {
-        let svc = InsightService()
-        let result = svc.makeHealthInsight(recentTemperatureActivities: [])
-        XCTAssertNil(result)
-    }
-
-    @MainActor
-    func testInsightService_healthInsight_singleHighTemp() {
-        let svc = InsightService()
-        let baby = Baby(id: "b1", name: "Test", birthDate: Date(), gender: .female)
-        let activity = Activity(babyId: baby.id, type: .temperature, startTime: Date(), temperature: 38.5)
-        let insight = svc.makeHealthInsight(recentTemperatureActivities: [activity])
-        XCTAssertNotNil(insight)
-        XCTAssertEqual(insight?.kind, .health)
-        XCTAssertEqual(insight?.icon, "thermometer.medium")
-    }
-
-    @MainActor
-    func testInsightService_healthInsight_consecutiveDaysFever() {
-        let svc = InsightService()
-        let baby = Baby(id: "b1", name: "Test", birthDate: Date(), gender: .female)
-        let calendar = Calendar.current
-        let activities = (0..<2).map { day -> Activity in
-            let date = calendar.date(byAdding: .day, value: -day, to: Date()) ?? Date()
-            return Activity(babyId: baby.id, type: .temperature, startTime: date, temperature: 38.5)
-        }
-        let insight = svc.makeHealthInsight(recentTemperatureActivities: activities)
-        XCTAssertNotNil(insight)
-        // 2일 연속 발열 → consecutive 메시지
-        XCTAssertTrue(insight?.primaryText.contains("2") ?? false)
-    }
-
-    @MainActor
-    func testInsightService_healthInsight_normalTemp_returnsNil() {
-        let svc = InsightService()
-        let baby = Baby(id: "b1", name: "Test", birthDate: Date(), gender: .female)
-        let activity = Activity(babyId: baby.id, type: .temperature, startTime: Date(), temperature: 36.5)
-        let result = svc.makeHealthInsight(recentTemperatureActivities: [activity])
-        XCTAssertNil(result)
-    }
-
-    @MainActor
     func testInsightService_milestoneInsight_noBaby_returnsNil() {
         let svc = InsightService()
         let result = svc.makeMilestoneInsight(baby: nil, pendingMilestones: [])
@@ -2069,7 +2027,6 @@ final class BabyCareTests: XCTestCase {
         svc.refresh(
             todayActivities: [],
             recentActivities: [],
-            recentTemperatureActivities: [],
             baby: nil,
             pendingMilestones: []
         )

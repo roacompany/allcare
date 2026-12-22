@@ -13,16 +13,13 @@ struct WelcomeBackCard: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                 Text("가볍게 하나만 기록해도 패턴이 다시 이어져요.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.footnote)
+                    .foregroundStyle(AppColors.ink2)
             }
             Spacer()
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(AppColors.pastelMint.opacity(0.35))
-        )
+        .boardCard()
         .accessibilityElement(children: .combine)
         .onAppear {
             AnalyticsService.shared.trackEvent(AnalyticsEvents.welcomeBackShown)

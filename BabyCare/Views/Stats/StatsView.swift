@@ -112,7 +112,7 @@ struct StatsView: View {
 
     private var feedingChart: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("수유", systemImage: "cup.and.saucer.fill")
+            Label("수유", systemImage: Activity.ActivityCategory.feeding.icon)
                 .font(.headline)
                 .foregroundStyle(AppColors.feedingColor)
 
@@ -156,7 +156,7 @@ struct StatsView: View {
 
     private var pumpingChart: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("유축량", systemImage: "drop.fill")
+            Label("유축량", systemImage: Activity.ActivityCategory.pumping.icon)
                 .font(.headline)
                 .foregroundStyle(AppColors.pumpingColor)
 
@@ -181,7 +181,7 @@ struct StatsView: View {
 
     private var sleepChart: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("수면", systemImage: "moon.zzz.fill")
+            Label("수면", systemImage: Activity.ActivityCategory.sleep.icon)
                 .font(.headline)
                 .foregroundStyle(AppColors.sleepColor)
 
@@ -223,7 +223,7 @@ struct StatsView: View {
 
     private var diaperChart: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("기저귀", systemImage: "humidity.fill")
+            Label("기저귀", systemImage: Activity.ActivityCategory.diaper.icon)
                 .font(.headline)
                 .foregroundStyle(AppColors.diaperColor)
 

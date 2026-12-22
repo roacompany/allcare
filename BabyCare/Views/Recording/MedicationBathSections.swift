@@ -284,7 +284,7 @@ struct BathSection: View {
 
     private var timerCard: some View {
         VStack(spacing: 8) {
-            TimerView(type: .bath, accentColor: accentColor)
+            TimerView(type: .bath)
                 .padding(.vertical, 4)
 
             Text("목욕 시작 시 타이머를 켜세요")

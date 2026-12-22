@@ -24,11 +24,11 @@ struct SleepRecordView: View {
                 // Header 제거 — 내비 제목 + 수면 탭이 이미 같은 정보 (3중 제목 해소, 2026-08-20 재작업)
 
                 // ── Time adjustment ───────────────────────────────────────
-                TimeAdjustmentSection(accentColor: accentColor, showEndTime: true, recordType: .sleep,
+                TimeAdjustmentSection(showEndTime: true, recordType: .sleep,
                                       expansion: $isTimeExpanded)
 
                 // ── Timer ──────────────────────────────────────────────────
-                TimerView(type: .sleep, accentColor: accentColor)
+                TimerView(type: .sleep)
                     .padding(.vertical, 8)
 
                 // ── Sleep quality (별도 필드) ─────────────────────────────
@@ -118,7 +118,7 @@ struct SleepRecordView: View {
         }
         .sleepSaveBar(isSaving: saveFlow.isSaving,
                       missingTime: activityVM.missingSleepTime(babyId: babyVM.selectedBaby?.id),
-                      isTimeExpanded: $isTimeExpanded, color: accentColor, save: { save() })
+                      isTimeExpanded: $isTimeExpanded, save: { save() })
         .duplicateQuestion(flow: $saveFlow, onSave: { save(confirmedDuplicate: true) })
         .onAppear {
             AnalyticsService.shared.trackScreen(AnalyticsScreens.sleepRecording)

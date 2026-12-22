@@ -40,40 +40,51 @@ struct FlowLayout: Layout {
     }
 }
 
-// MARK: - SideButton
+// MARK: - BreastSidePicker
 
-struct SideButton: View {
-    let side: Activity.BreastSide
-    let isSelected: Bool
-    let color: Color
-    let action: () -> Void
+/// 수유 · 유축 방향 — 회색 틀 안 세 칸(높이 52), 고른 칸만 흰 표시가 미끄러진다(시안 기록하기).
+struct BreastSidePicker: View {
+    let selected: Activity.BreastSide
+    let onSelect: (Activity.BreastSide) -> Void
 
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: sideIcon)
-                    .font(.title3)
-                Text(side.displayName)
-                    .font(.caption.bold())
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .background(isSelected ? color : color.opacity(0.08))
-            .foregroundStyle(isSelected ? .white : color)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(isSelected ? color : .clear, lineWidth: 2)
-            )
-        }
-        .animation(.spring(duration: 0.25), value: isSelected)
+        BoardSegmented(
+            options: Activity.BreastSide.allCases.map {
+                BoardSegmentOption(value: $0, label: $0.displayName, icon: Self.icon($0))
+            },
+            selected: selected,
+            minHeight: 52,
+            onSelect: onSelect
+        )
     }
 
-    var sideIcon: String {
+    static func icon(_ side: Activity.BreastSide) -> String {
         switch side {
         case .left:  "arrow.left"
         case .right: "arrow.right"
         case .both:  "arrow.left.arrow.right"
+        }
+    }
+}
+
+/// 방향 칸 위의 작은 제목 — 13/600 회색 + 그림(시안 「수유 방향」).
+struct RecordFieldLabel: View {
+    let title: String
+    let icon: String
+
+    var body: some View {
+        Label(title, systemImage: icon)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(AppColors.ink2)
+            .labelStyle(RecordFieldLabelStyle())
+    }
+}
+
+private struct RecordFieldLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) {
+            configuration.icon
+            configuration.title
         }
     }
 }

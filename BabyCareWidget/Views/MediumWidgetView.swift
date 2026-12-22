@@ -41,19 +41,19 @@ struct MediumWidgetView: View {
             // Right: Activity summary
             VStack(alignment: .leading, spacing: 8) {
                 activityRow(
-                    icon: "cup.and.saucer.fill",
+                    icon: WidgetCategoryIcon.feeding,
                     color: WidgetColors.feeding(colorScheme),
                     label: entry.lastFeedingType ?? "수유",
                     time: entry.lastFeedingTime
                 )
                 activityRow(
-                    icon: "moon.zzz.fill",
+                    icon: WidgetCategoryIcon.sleep,
                     color: WidgetColors.sleep(colorScheme),
                     label: "수면",
                     time: entry.lastSleepTime
                 )
                 activityRow(
-                    icon: "humidity.fill",
+                    icon: WidgetCategoryIcon.diaper,
                     color: WidgetColors.diaper(colorScheme),
                     label: "기저귀",
                     time: entry.lastDiaperTime

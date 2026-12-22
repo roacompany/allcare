@@ -1,19 +1,11 @@
 import SwiftUI
 
-/// Apple Health "Summary > Favorites" 카드 정확 spec 기반 (Agent 외부 리서치 결과).
+/// 홈 「관심 항목」 칸 — 디자인 개선 2판(PO 2026-12-22 확정, 시안 `.superpowers/design-refresh-v2/mockup/home.py`).
 ///
-/// 핵심 (Apple HIG + sarunw.com Dark Color Cheat Sheet + WWDC25 Session 323):
-/// - 카드 배경: **solid** `Color(.secondarySystemGroupedBackground)` — material 금지
-/// - radius: 12pt (iOS 17~18 inset grouped 패턴)
-/// - padding: 16pt
-/// - minHeight: ~84pt (sparkline 없는 경우)
-/// - shadow 없음
-/// - icon: 13pt SF Symbol + semantic tint
-/// - title: `.footnote.semibold` + 같은 tint
-/// - value: 28pt rounded .semibold + primary
-/// - unit: .footnote + secondary
-/// - supporting: .caption2 + tertiary
-/// - chevron: 12pt + tertiary
+/// - 흰 칸, 모서리 20, 높이 124 이상, 안 여백 14 — 두 칸씩 나란히 놓는다.
+/// - 위 줄: 그림 14(묶음 색) + 이름 13/600(진한 글자색 — 흰 바탕에서 읽히게, 162) + 꺾쇠 11.
+/// - 숫자 30/600, 단위 15(회색). 「5시간 0분」처럼 단위가 사이에 끼면 숫자마다 나눠 그린다.
+/// - 아래 글 13(회색) 두 줄까지(150 에서 글이 길어진다).
 struct HealthStyleFavoriteCard: View {
     let icon: String
     let title: String
@@ -22,7 +14,10 @@ struct HealthStyleFavoriteCard: View {
     let supporting: String?
     /// 둘째 줄 — 섭취량 칸의 「이유식 2끼에서 철분 0.4mg」.
     let detail: String?
+    /// 그림 색.
     let tint: Color
+    /// 이름 글자색 — 없으면 그림 색.
+    let titleColor: Color?
     /// 아직 모르는 값 — 숫자 대신 빈 자리를 그린다(0 으로 보이거나 읽히지 않게).
     let isWaiting: Bool
 
@@ -34,6 +29,7 @@ struct HealthStyleFavoriteCard: View {
         supporting: String? = nil,
         detail: String? = nil,
         tint: Color,
+        titleColor: Color? = nil,
         isWaiting: Bool = false
     ) {
         self.icon = icon
@@ -43,64 +39,77 @@ struct HealthStyleFavoriteCard: View {
         self.supporting = supporting
         self.detail = detail
         self.tint = tint
+        self.titleColor = titleColor
         self.isWaiting = isWaiting
     }
 
-    var body: some View {
-        HStack(alignment: .top, spacing: DS2.Spacing.md) {
-            VStack(alignment: .leading, spacing: DS2.Spacing.xs) {
-                // Title row
-                HStack(spacing: 5) {  // Apple Health spec: 5pt off-grid (icon-title), 의도적 비-토큰 (DESIGN.md §3)
-                    Image(systemName: icon)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(tint)
-                    Text(title)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(tint)
-                }
+    /// 숫자와 단위 — 단위를 따로 받으면 한 벌, 아니면 「5시간 0분」을 나눈다.
+    private var runs: [ValueRuns.Run] {
+        if let unit { return [ValueRuns.Run(number: value, unit: unit)] }
+        return ValueRuns.split(value)
+    }
 
-                Group {
-                    // Big value
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {  // Apple Health spec: 3pt off-grid baseline gap, 의도적 비-토큰
-                        Text(value)
-                            .font(.system(size: 28, weight: .semibold, design: .rounded))
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(titleColor ?? tint)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color(.tertiaryLabel))
+                    .accessibilityHidden(true)
+            }
+            Group {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
+                        Text(run.number)
+                            .font(.system(size: 30, weight: .semibold))
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        if let unit = unit {
-                            Text(unit)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                        if !run.unit.isEmpty {
+                            Text(run.unit)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(AppColors.ink2)
+                                .padding(.leading, 2)
+                                .padding(.trailing, 4)
                         }
                     }
-
-                    // Supporting (timestamp)
-                    if let supporting = supporting {
-                        Text(supporting)
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
-                    if let detail {
-                        Text(detail)
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
                 }
-                .redacted(reason: isWaiting ? .placeholder : [])
-                .accessibilityHidden(isWaiting)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .monospacedDigit()
+                .padding(.top, 14)
+                if let supporting {
+                    Text(supporting)
+                        .font(.footnote)
+                        .foregroundStyle(AppColors.ink2)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
+                }
+                if let detail {
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(AppColors.ink2)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 2)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.tertiary)
+            .redacted(reason: isWaiting ? .placeholder : [])
+            .accessibilityHidden(isWaiting)
+            Spacer(minLength: 0)
         }
-        .padding(DS2.Spacing.lg)
-        .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)  // 84: Apple Health 카드 높이 spec
-        .background(Color(.secondarySystemGroupedBackground))  // Apple HIG inset-grouped 강제 (DESIGN.md §3)
-        .clipShape(RoundedRectangle(cornerRadius: DS2.Radius.sm, style: .continuous))
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading)
+        .background(Board.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
@@ -115,16 +124,16 @@ struct HealthStyleFavoriteCard: View {
                     Spacer()
                     Text("전체 보기")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(DS2.Color.accent)
                 }
-                VStack(spacing: 12) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                     HealthStyleFavoriteCard(
-                        icon: "drop.fill", title: "수유", value: "8", unit: "회",
+                        icon: "waterbottle.fill", title: "수유", value: "8", unit: "회",
                         supporting: "오늘, 오후 1:23 · 480ml",
                         tint: AppColors.feedingColor
                     )
                     HealthStyleFavoriteCard(
-                        icon: "moon.zzz.fill", title: "수면", value: "5h 32m",
+                        icon: "moon.zzz.fill", title: "수면", value: "5시간 32분",
                         supporting: "오늘, 오전 6:00",
                         tint: AppColors.sleepColor
                     )
@@ -151,16 +160,16 @@ struct HealthStyleFavoriteCard: View {
                     Spacer()
                     Text("전체 보기")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(DS2.Color.accent)
                 }
-                VStack(spacing: 12) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                     HealthStyleFavoriteCard(
-                        icon: "drop.fill", title: "수유", value: "8", unit: "회",
+                        icon: "waterbottle.fill", title: "수유", value: "8", unit: "회",
                         supporting: "오늘, 오후 1:23 · 480ml",
                         tint: AppColors.feedingColor
                     )
                     HealthStyleFavoriteCard(
-                        icon: "moon.zzz.fill", title: "수면", value: "5h 32m",
+                        icon: "moon.zzz.fill", title: "수면", value: "5시간 32분",
                         supporting: "오늘, 오전 6:00",
                         tint: AppColors.sleepColor
                     )
